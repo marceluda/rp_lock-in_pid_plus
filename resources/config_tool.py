@@ -36,10 +36,10 @@ from datetime import datetime
 
 PWD = os.environ['PWD']
 
-if PWD.find('rp_lock-in_pid_h')>0:
-    folder = PWD[:PWD.find('rp_lock-in_pid_h')+len('rp_lock-in_pid_h')]
+if PWD.find('rp_lock-in_pid_plus')>0:
+    folder = PWD[:PWD.find('rp_lock-in_pid_plus')+len('rp_lock-in_pid_plus')]
 
-APP='lock_in+pid_harmonic'
+APP='lock_in+pid_plus'
 
 if __name__ == "__main__":
 
@@ -124,6 +124,7 @@ class fpga_registers():
         self.data  = []
         self.names = []
         self.len   = 0
+        self.next  = 0   # lock_in+pid_plus: index of the next register (skip() leaves holes)
     def __getitem__(self, key):
         if type(key)==int:
             return self.data[key]
@@ -132,11 +133,19 @@ class fpga_registers():
         if type(key)==slice:
             return self.data[key]
 
+    def skip(self, n=1):
+        # lock_in+pid_plus: unused addresses (registers of lock_in+pid_harmonic that were removed), so
+        # that every other register keeps its address; a read of a hole gives 0
+        self.next += n
+
     def add(self, name, val=0, rw=True,  nbits=14, min_val=None, max_val=None, signed=False, desc='todo',fpga_update=True, group='mix', index=None):
+        if index is None:
+            index = self.next
+        self.next = index + 1
         # index: register index = address offset / 4. Default: the next one (consecutive registers)
         self.data.append(fpga_register(name=name, val=val, rw=rw, nbits=nbits, group=group,
                                        min_val=min_val, max_val=max_val, signed=signed,
-                                       desc=desc, fpga_update=fpga_update , index=self.len if index is None else index ))
+                                       desc=desc, fpga_update=fpga_update , index=index ))
         self.names.append(name)
         self.len = len(self.names)
 
@@ -198,14 +207,10 @@ grp='lock-in'
 f.add( name="signal_sw"          , group=grp , val=    0, rw=True ,  nbits= 3, min_val=          0, max_val=          7, fpga_update=True , signed=False, desc="Input selector for signal_i" )
 f.add( name="signal_i"           , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=False, signed=True , desc="signal for demodulation" )
 f.add( name="sg_amp0"            , group=grp , val=    0, rw=True ,  nbits= 5, min_val=          0, max_val=         31, fpga_update=True , signed=False, desc="amplification of Xo, Yo" )
-f.add( name="sg_amp1"            , group=grp , val=    0, rw=True ,  nbits= 4, min_val=          0, max_val=         15, fpga_update=True , signed=False, desc="amplification F1o" )
-f.add( name="sg_amp2"            , group=grp , val=    0, rw=True ,  nbits= 4, min_val=          0, max_val=         15, fpga_update=True , signed=False, desc="amplification of F2o" )
-f.add( name="sg_amp3"            , group=grp , val=    0, rw=True ,  nbits= 4, min_val=          0, max_val=         15, fpga_update=True , signed=False, desc="amplification of F3o" )
+f.skip(3)   # lock_in+pid_plus: sg_amp1..3 (0x58..0x60) removed
 
 f.add( name="lpf_F0"             , group=grp , val=   32, rw=True ,  nbits= 6, min_val=          0, max_val=         63, fpga_update=True , signed=False, desc="Low Pass Filter of X, Y" )
-f.add( name="lpf_F1"             , group=grp , val=   32, rw=True ,  nbits= 6, min_val=          0, max_val=         63, fpga_update=True , signed=False, desc="Low Pass Filter F1" )
-f.add( name="lpf_F2"             , group=grp , val=   32, rw=True ,  nbits= 6, min_val=          0, max_val=         63, fpga_update=True , signed=False, desc="Low Pass Filter of F2" )
-f.add( name="lpf_F3"             , group=grp , val=   32, rw=True ,  nbits= 6, min_val=          0, max_val=         63, fpga_update=True , signed=False, desc="Low Pass Filter of F3" )
+f.skip(3)   # lock_in+pid_plus: lpf_F1..3 (0x68..0x70) removed
 
 f.add( name="error_sw"           , group=grp , val=    0, rw=True ,  nbits= 3, min_val=          0, max_val=          7, fpga_update=True , signed=False, desc="select error signal" )
 f.add( name="error_offset"       , group=grp , val=    0, rw=True ,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="offset for the error signal" )
@@ -220,8 +225,7 @@ f.add( name="mod_out2"         , group=grp , val=   -1, rw=True ,  nbits=14, min
 
 # Modulation Generator
 grp='gen_mod'
-f.add( name="gen_mod_phase"      , group=grp , val=    0, rw=True ,  nbits=12, min_val=          0, max_val=       2519, fpga_update=True , signed=False, desc="phase relation of cos_?f signals" )
-f.add( name="gen_mod_hp"         , group=grp , val=    0, rw=True ,  nbits=14, min_val=          0, max_val=      16383, fpga_update=True , signed=False, desc="harmonic period set" )
+f.skip(2)   # lock_in+pid_plus: gen_mod_phase, gen_mod_hp (0x90, 0x94) removed: the DDS registers are at 0x18C..
 
 # Ramp control
 grp='gen_ramp'
@@ -240,11 +244,9 @@ f.add( name="ramp_B_factor"      , group=grp , val= 4096, rw=True ,  nbits=14, m
 
 # Modulation Signals
 grp='modulation'
-f.add( name="sin_ref"            , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="lock-in modulation sinus harmonic reference" )
-f.add( name="cos_ref"            , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="lock-in modulation cosinus harmonic reference" )
-f.add( name="cos_1f"             , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="lock-in modulation sinus harmonic signal with phase relation to reference" )
-f.add( name="cos_2f"             , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="lock-in modulation sinus harmonic signal with phase relation to reference and double frequency" )
-f.add( name="cos_3f"             , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="lock-in modulation sinus harmonic signal with phase relation to reference and triple frequency" )
+f.add( name="sin_ref"            , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="output reference, sine (DDS, +-4095)" )
+f.add( name="cos_ref"            , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="output reference, cosine (DDS, +-4095)" )
+f.skip(3)   # lock_in+pid_plus: cos_1f, cos_2f, cos_3f (0xC8..0xD0) removed
 
 # Other signals
 grp='inout'
@@ -260,11 +262,9 @@ f.add( name="oscA"               , group=grp , val=    0, rw=False,  nbits=14, m
 f.add( name="oscB"               , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=True , signed=True , desc="signal for Oscilloscope Channel B" )
 
 grp='product_signals'
-f.add( name="X_28"               , group=grp , val=    0, rw=False,  nbits=28, min_val= -134217728, max_val=  134217727, fpga_update=True , signed=True , desc="Demodulated signal from cos_ref (in phase)" )
-f.add( name="Y_28"               , group=grp , val=    0, rw=False,  nbits=28, min_val= -134217728, max_val=  134217727, fpga_update=True , signed=True , desc="Demodulated signal from sin_ref (quadrature)" )
-f.add( name="F1_28"              , group=grp , val=    0, rw=False,  nbits=28, min_val= -134217728, max_val=  134217727, fpga_update=True , signed=True , desc="Demodulated signal from cos_1f" )
-f.add( name="F2_28"              , group=grp , val=    0, rw=False,  nbits=28, min_val= -134217728, max_val=  134217727, fpga_update=True , signed=True , desc="Demodulated signal from cos_2f" )
-f.add( name="F3_28"              , group=grp , val=    0, rw=False,  nbits=28, min_val= -134217728, max_val=  134217727, fpga_update=True , signed=True , desc="Demodulated signal from cos_3f" )
+f.add( name="X_28"               , group=grp , val=    0, rw=False,  nbits=28, min_val= -134217728, max_val=  134217727, fpga_update=True , signed=True , desc="Demodulated signal from x_ref (in phase)" )
+f.add( name="Y_28"               , group=grp , val=    0, rw=False,  nbits=28, min_val= -134217728, max_val=  134217727, fpga_update=True , signed=True , desc="Demodulated signal from y_ref (quadrature)" )
+f.skip(3)   # lock_in+pid_plus: F1_28, F2_28, F3_28 (0xF4..0xFC) removed
 f.add( name="cnt_clk"            , group=grp , val=    0, rw=False,  nbits=32, min_val=          0, max_val= 4294967295, fpga_update=False, signed=False, desc="Clock count" )
 f.add( name="cnt_clk2"           , group=grp , val=    0, rw=False,  nbits=32, min_val=          0, max_val= 4294967295, fpga_update=False, signed=False, desc="Clock count" )
 f.add( name="read_ctrl"          , group=grp , val=    0, rw=True ,  nbits= 3, min_val=          0, max_val=          7, fpga_update=True , signed=False, desc="[unused,start_clk,Freeze]" )
@@ -315,6 +315,26 @@ f.add( name="stream_port"        , group=grp , val= 6000, rw=True,  nbits=32, mi
 f.add( name="stream_rate"        , group=grp , val=  128, rw=True,  nbits=17, min_val= 0   , max_val=       65536, fpga_update=True , signed=False , desc="Streaming rate config" )
 f.add( name="stream_cmd"         , group=grp , val=    0, rw=True,  nbits=32, min_val= 0   , max_val=  4294967295, fpga_update=True , signed=False , desc="Streaming commands" )
 
+# lock_in+pid_plus: DDS reference of the lock-in (lock/lia_ref.v), from 0x18C
+grp='lia'
+f.add( name="lia_ftw"            , group=grp , val=1704352, rw=True,  nbits=32, min_val= 0   , max_val=  4294967295, fpga_update=True , signed=False , desc="lock-in reference frequency: f = lia_ftw*125e6/2^32 (default 49.603 kHz)" )
+f.add( name="lia_phase"          , group=grp , val=    0, rw=True ,  nbits=14, min_val=          0, max_val=      16383, fpga_update=True , signed=False, desc="phase of the local oscillators x_ref/y_ref (16384 = 360 deg)" )
+f.add( name="ref_sw"             , group=grp , val=    0, rw=True ,  nbits= 2, min_val=          0, max_val=          3, fpga_update=True , signed=False, desc="reference source: 0 internal, 1 DIO0_P, 2 IN1, 3 IN2" )
+f.add( name="ref_hyst"           , group=grp , val=   64, rw=True ,  nbits=13, min_val=          0, max_val=       8191, fpga_update=True , signed=False, desc="hysteresis of the IN1/IN2 comparator (ADC counts)" )
+f.add( name="pll_reset"          , group=grp , val=    0, rw=True ,  nbits= 1, min_val=          0, max_val=          1, fpga_update=True , signed=False, desc="ADPLL reset" )
+f.add( name="pll_kp_sh"          , group=grp , val=    3, rw=True ,  nbits= 5, min_val=          0, max_val=         31, fpga_update=True , signed=False, desc="ADPLL kp = 2^-kp_sh" )
+f.add( name="pll_ki_sh"          , group=grp , val=    8, rw=True ,  nbits= 5, min_val=          0, max_val=         31, fpga_update=True , signed=False, desc="ADPLL ki = 2^-ki_sh (critical: 2*kp_sh+2)" )
+f.add( name="pll_phase_off"      , group=grp , val=-16384, rw=True , nbits=16, min_val=     -32768, max_val=      32767, fpga_update=True , signed=True , desc="ADPLL phase of the NCO at the rising edge (65536 = 360 deg)" )
+f.add( name="pll_lat_comp"       , group=grp , val=  152, rw=True ,  nbits=10, min_val=          0, max_val=       1023, fpga_update=True , signed=False, desc="ADPLL latency compensation (clk, 4 fractional bits; 152 = 9.5 clk)" )
+f.add( name="pll_lock_thr"       , group=grp , val= 1024, rw=True ,  nbits=15, min_val=          0, max_val=      32767, fpga_update=True , signed=False, desc="ADPLL lock threshold of |phase error| (65536 = 360 deg)" )
+f.add( name="pll_blank"          , group=grp , val=   32, rw=True ,  nbits= 8, min_val=          0, max_val=        255, fpga_update=True , signed=False, desc="ADPLL blanking of the reference after each change (clk)" )
+f.add( name="pll_status"         , group=grp , val=    0, rw=False,  nbits= 7, min_val=          0, max_val=        127, fpga_update=False, signed=False, desc="ADPLL status: [n_reacq(3),state(2),ref_lost,locked]" )
+f.add( name="pll_ftw"            , group=grp , val=    0, rw=False,  nbits=32, min_val=          0, max_val= 4294967295, fpga_update=False, signed=False, desc="ADPLL measured frequency: f = pll_ftw*125e6/2^32" )
+f.add( name="pll_err"            , group=grp , val=    0, rw=False,  nbits=16, min_val=     -32768, max_val=      32767, fpga_update=False, signed=True , desc="ADPLL phase error of the last edge (65536 = 360 deg)" )
+f.add( name="pll_period"         , group=grp , val=    0, rw=False,  nbits=24, min_val=          0, max_val=   16777215, fpga_update=False, signed=False, desc="ADPLL measured period (clk)" )
+f.add( name="x_ref"              , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=False, signed=True , desc="local oscillator in phase (demodulation of X)" )
+f.add( name="y_ref"              , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=False, signed=True , desc="local oscillator in quadrature (demodulation of Y)" )
+
 
 # Dont erase   #####
 #for r in f:
@@ -334,7 +354,7 @@ for i in ['osc_ctrl','in1','in2','out1','out2']:
     f[i].write_def=False
 
 # Set read-only to same registers
-for i in ['X_28', 'Y_28', 'F1_28', 'F2_28', 'F3_28',
+for i in ['X_28', 'Y_28',
           'error', 'ctrl_A', 'ctrl_B','signal_i']:
     f[i].reg_read=True
 
@@ -342,7 +362,7 @@ for i in ['X_28', 'Y_28', 'F1_28', 'F2_28', 'F3_28',
 # are read by the bus from a registered copy <name>_rd (always block "bus read copies" of
 # lock.v), so the read mux of sys_rdata only has registers at its inputs
 for i in ['lock_status', 'error_mean', 'error_std', 'ramp_A', 'ramp_B',
-          'sin_ref', 'cos_ref', 'cos_1f', 'cos_2f', 'cos_3f',
+          'sin_ref', 'cos_ref', 'x_ref', 'y_ref', 'pll_status', 'pll_ftw', 'pll_err', 'pll_period',
           'in1', 'in2', 'out1', 'out2', 'oscA', 'oscB',
           'pidA_in', 'pidA_out', 'pidB_in', 'pidB_out']:
     f[i].rd_copy=True
@@ -795,35 +815,12 @@ r=f["sf_config"            ]; r.c_update='(((int)params[{:s}].value) << 4 ) +(((
 m.add( name="lock_signal_sw"     , fpga_reg="signal_sw"     , val=0    , rw=True , nbits=3 , min_val=0         , max_val=7        , fpga_update=True , signed=False, group="lock-in"        , desc="Input selector for signal_i")
 m.add( name="lock_signal_i"      , fpga_reg="signal_i"      , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="lock-in"        , desc="signal for demodulation")
 m.add( name="lock_sg_amp0"       , fpga_reg="sg_amp0"       , val=0    , rw=True , nbits=5 , min_val=0         , max_val=31        , fpga_update=True , signed=False, group="lock-in"        , desc="amplification of Xo, Yo")
-m.add( name="lock_sg_amp1"       , fpga_reg="sg_amp1"       , val=0    , rw=True , nbits=4 , min_val=0         , max_val=15        , fpga_update=True , signed=False, group="lock-in"        , desc="amplification of F1o")
-m.add( name="lock_sg_amp2"       , fpga_reg="sg_amp2"       , val=0    , rw=True , nbits=4 , min_val=0         , max_val=15        , fpga_update=True , signed=False, group="lock-in"        , desc="amplification of F2o")
-m.add( name="lock_sg_amp3"       , fpga_reg="sg_amp3"       , val=0    , rw=True , nbits=4 , min_val=0         , max_val=15        , fpga_update=True , signed=False, group="lock-in"        , desc="amplification of F3o")
 
 m.add( name="lock_lpf_F0_tau"    , fpga_reg="lpf_F0"        , val=0    , rw=True , nbits=4 , min_val=0         , max_val=15        , fpga_update=True , signed=False, group="lock-in"        , desc="Low Pass Filter TAU of X, Y")
 m.add( name="lock_lpf_F0_order"  , fpga_reg="lpf_F0"        , val=2    , rw=True , nbits=2 , min_val=0         , max_val=2         , fpga_update=True , signed=False, group="lock-in"        , desc="Low Pass Filter order / off")
 r=m["lock_lpf_F0_tau"  ]; r.c_update='(float) ((g_lock_reg->{:s}      )& 0x0f)'.format(r.fpga_reg)
 r=m["lock_lpf_F0_order"]; r.c_update='(float) ((g_lock_reg->{:s} >> 4 )& 0x03)'.format(r.fpga_reg)
 r=f["lpf_F0"]; r.c_update='(((int)params[{:s}].value)<<4) + ((int)params[{:s}].value)'.format( m["lock_lpf_F0_order"].cdef , m["lock_lpf_F0_tau"].cdef )
-
-
-m.add( name="lock_lpf_F1_tau"    , fpga_reg="lpf_F1"        , val=0    , rw=True , nbits=4 , min_val=0         , max_val=15        , fpga_update=True , signed=False, group="lock-in"        , desc="Low Pass Filter TAU of F1")
-m.add( name="lock_lpf_F1_order"  , fpga_reg="lpf_F1"        , val=2    , rw=True , nbits=2 , min_val=0         , max_val=2         , fpga_update=True , signed=False, group="lock-in"        , desc="Low Pass Filter order / off")
-r=m["lock_lpf_F1_tau"  ]; r.c_update='(float) ((g_lock_reg->{:s}      )& 0x0f)'.format(r.fpga_reg)
-r=m["lock_lpf_F1_order"]; r.c_update='(float) ((g_lock_reg->{:s} >> 4 )& 0x03)'.format(r.fpga_reg)
-r=f["lpf_F1"]; r.c_update='(((int)params[{:s}].value)<<4) + ((int)params[{:s}].value)'.format( m["lock_lpf_F1_order"].cdef , m["lock_lpf_F1_tau"].cdef )
-
-m.add( name="lock_lpf_F2_tau"    , fpga_reg="lpf_F2"        , val=0    , rw=True , nbits=4 , min_val=0         , max_val=15        , fpga_update=True , signed=False, group="lock-in"        , desc="Low Pass Filter TAU of F2")
-m.add( name="lock_lpf_F2_order"  , fpga_reg="lpf_F2"        , val=2    , rw=True , nbits=2 , min_val=0         , max_val=2         , fpga_update=True , signed=False, group="lock-in"        , desc="Low Pass Filter order / off")
-r=m["lock_lpf_F2_tau"  ]; r.c_update='(float) ((g_lock_reg->{:s}      )& 0x0f)'.format(r.fpga_reg)
-r=m["lock_lpf_F2_order"]; r.c_update='(float) ((g_lock_reg->{:s} >> 4 )& 0x03)'.format(r.fpga_reg)
-r=f["lpf_F2"]; r.c_update='(((int)params[{:s}].value)<<4) + ((int)params[{:s}].value)'.format( m["lock_lpf_F2_order"].cdef , m["lock_lpf_F2_tau"].cdef )
-
-
-m.add( name="lock_lpf_F3_tau"    , fpga_reg="lpf_F3"        , val=0    , rw=True , nbits=4 , min_val=0         , max_val=15        , fpga_update=True , signed=False, group="lock-in"        , desc="Low Pass Filter TAU of F3")
-m.add( name="lock_lpf_F3_order"  , fpga_reg="lpf_F3"        , val=2    , rw=True , nbits=2 , min_val=0         , max_val=2         , fpga_update=True , signed=False, group="lock-in"        , desc="Low Pass Filter order / off")
-r=m["lock_lpf_F3_tau"  ]; r.c_update='(float) ((g_lock_reg->{:s}      )& 0x0f)'.format(r.fpga_reg)
-r=m["lock_lpf_F3_order"]; r.c_update='(float) ((g_lock_reg->{:s} >> 4 )& 0x03)'.format(r.fpga_reg)
-r=f["lpf_F3"]; r.c_update='(((int)params[{:s}].value)<<4) + (((int)params[{:s}].value))'.format( m["lock_lpf_F3_order"].cdef , m["lock_lpf_F3_tau"].cdef )
 
 
 m.add( name="lock_error_sw"      , fpga_reg="error_sw"      , val=0    , rw=True , nbits=3 , min_val=0         , max_val=7         , fpga_update=True , signed=False, group="lock-in"        , desc="select error signal")
@@ -837,9 +834,32 @@ r=m["lock_error_std"  ]; r.c_update='lock_error_var<0 ? -1 : sqrt( lock_error_va
 m.add( name="lock_mod_out1"           , fpga_reg="mod_out1"           , val=-1   , rw=True , nbits=14, min_val=-1      , max_val=8191      , fpga_update=True , signed=True , group="lock-in"        , desc="Modulation amplitud for out1")
 m.add( name="lock_mod_out2"           , fpga_reg="mod_out2"           , val=-1   , rw=True , nbits=14, min_val=-1      , max_val=8191      , fpga_update=True , signed=True , group="lock-in"        , desc="Modulation amplitud for out2")
 
-# group: gen_mod
-m.add( name="lock_gen_mod_phase" , fpga_reg="gen_mod_phase" , val=0    , rw=True , nbits=12, min_val=0         , max_val=2519      , fpga_update=True , signed=False, group="gen_mod"        , desc="phase relation of cos_?f signals")
-m.add( name="lock_gen_mod_hp"    , fpga_reg="gen_mod_hp"    , val=0    , rw=True , nbits=14, min_val=0         , max_val=16383     , fpga_update=True , signed=False, group="gen_mod"        , desc="harmonic period set")
+# group: lia (lock_in+pid_plus: DDS reference, lock/lia_ref.v)
+# lia_ftw (32 bits) does not fit in a float parameter (24-bit mantissa): two parameters of 16 bits, hi and lo,
+# written together by the page (frequency -> ftw = round(f*2^32/125e6)); the same for the read only pll_ftw.
+m.add( name="lock_lia_ftw_hi"    , fpga_reg="lia_ftw"       , val=26   , rw=True , nbits=16, min_val=0         , max_val=65535     , fpga_update=True , signed=False, group="lia"            , desc="lia_ftw[31:16] (f = ftw*125e6/2^32)")
+m.add( name="lock_lia_ftw_lo"    , fpga_reg="lia_ftw"       , val=416  , rw=True , nbits=16, min_val=0         , max_val=65535     , fpga_update=True , signed=False, group="lia"            , desc="lia_ftw[15:0]")
+r=m["lock_lia_ftw_hi"]; r.c_update='(float) ((g_lock_reg->{:s} >> 16)& 0xffff)'.format(r.fpga_reg)
+r=m["lock_lia_ftw_lo"]; r.c_update='(float) ((g_lock_reg->{:s}      )& 0xffff)'.format(r.fpga_reg)
+r=f["lia_ftw"]; r.c_update='(((uint32_t)(int)params[{:s}].value & 0xffff) << 16) | ((uint32_t)(int)params[{:s}].value & 0xffff)'.format( m["lock_lia_ftw_hi"].cdef , m["lock_lia_ftw_lo"].cdef )
+m.add( name="lock_lia_phase"     , fpga_reg="lia_phase"     , val=0    , rw=True , nbits=14, min_val=0         , max_val=16383     , fpga_update=True , signed=False, group="lia"            , desc="phase of the local oscillators x_ref/y_ref (16384 = 360 deg)")
+m.add( name="lock_ref_sw"        , fpga_reg="ref_sw"        , val=0    , rw=True , nbits=2 , min_val=0         , max_val=3         , fpga_update=True , signed=False, group="lia"            , desc="reference source: 0 internal, 1 DIO0_P, 2 IN1, 3 IN2")
+m.add( name="lock_ref_hyst"      , fpga_reg="ref_hyst"      , val=64   , rw=True , nbits=13, min_val=0         , max_val=8191      , fpga_update=True , signed=False, group="lia"            , desc="hysteresis of the IN1/IN2 comparator (ADC counts)")
+m.add( name="lock_pll_reset"     , fpga_reg="pll_reset"     , val=0    , rw=True , nbits=1 , min_val=0         , max_val=1         , fpga_update=True , signed=False, group="lia"            , desc="ADPLL reset")
+m.add( name="lock_pll_kp_sh"     , fpga_reg="pll_kp_sh"     , val=3    , rw=True , nbits=5 , min_val=0         , max_val=31        , fpga_update=True , signed=False, group="lia"            , desc="ADPLL kp = 2^-kp_sh")
+m.add( name="lock_pll_ki_sh"     , fpga_reg="pll_ki_sh"     , val=8    , rw=True , nbits=5 , min_val=0         , max_val=31        , fpga_update=True , signed=False, group="lia"            , desc="ADPLL ki = 2^-ki_sh (critical: 2*kp_sh+2)")
+m.add( name="lock_pll_phase_off" , fpga_reg="pll_phase_off" , val=-16384, rw=True , nbits=16, min_val=-32768   , max_val=32767     , fpga_update=True , signed=True , group="lia"            , desc="ADPLL phase of the NCO at the rising edge (65536 = 360 deg)")
+m.add( name="lock_pll_lat_comp"  , fpga_reg="pll_lat_comp"  , val=152  , rw=True , nbits=10, min_val=0         , max_val=1023      , fpga_update=True , signed=False, group="lia"            , desc="ADPLL latency compensation (clk, 4 fractional bits)")
+m.add( name="lock_pll_lock_thr"  , fpga_reg="pll_lock_thr"  , val=1024 , rw=True , nbits=15, min_val=0         , max_val=32767     , fpga_update=True , signed=False, group="lia"            , desc="ADPLL lock threshold (65536 = 360 deg)")
+m.add( name="lock_pll_blank"     , fpga_reg="pll_blank"     , val=32   , rw=True , nbits=8 , min_val=0         , max_val=255       , fpga_update=True , signed=False, group="lia"            , desc="ADPLL blanking of the reference (clk)")
+m.add( name="lock_pll_status"    , fpga_reg="pll_status"    , val=0    , rw=False, nbits=7 , min_val=0         , max_val=127       , fpga_update=False, signed=False, group="lia"            , desc="ADPLL status: [n_reacq(3),state(2),ref_lost,locked]")
+m.add( name="lock_pll_ftw_hi"    , fpga_reg="pll_ftw"       , val=0    , rw=False, nbits=16, min_val=0         , max_val=65535     , fpga_update=False, signed=False, group="lia"            , desc="pll_ftw[31:16] (measured f = pll_ftw*125e6/2^32)")
+m.add( name="lock_pll_ftw_lo"    , fpga_reg="pll_ftw"       , val=0    , rw=False, nbits=16, min_val=0         , max_val=65535     , fpga_update=False, signed=False, group="lia"            , desc="pll_ftw[15:0]")
+# one bus read of pll_ftw for both halves (lock_pll_ftw_rd, src/lock.c), so that hi and lo are of the same value
+r=m["lock_pll_ftw_hi"]; r.c_update='(float) (((lock_pll_ftw_rd = g_lock_reg->{:s}) >> 16)& 0xffff)'.format(r.fpga_reg)
+r=m["lock_pll_ftw_lo"]; r.c_update='(float) ((lock_pll_ftw_rd      )& 0xffff)'
+m.add( name="lock_pll_err"       , fpga_reg="pll_err"       , val=0    , rw=False, nbits=16, min_val=-32768    , max_val=32767     , fpga_update=False, signed=True , group="lia"            , desc="ADPLL phase error of the last edge (65536 = 360 deg)")
+m.add( name="lock_pll_period"    , fpga_reg="pll_period"    , val=0    , rw=False, nbits=24, min_val=0         , max_val=16777215  , fpga_update=False, signed=False, group="lia"            , desc="ADPLL measured period (clk)")
 
 # group: gen_ramp
 m.add( name="lock_ramp_A"        , fpga_reg="ramp_A"        , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="gen_ramp"       , desc="ramp signal A")
@@ -854,11 +874,10 @@ m.add( name="lock_ramp_sawtooth" , fpga_reg="ramp_sawtooth" , val=0    , rw=True
 m.add( name="lock_ramp_B_factor" , fpga_reg="ramp_B_factor" , val= 4096, rw=True , nbits=14, min_val=-4096     , max_val=4096      , fpga_update=True , signed=True , group="gen_ramp"       , desc="proportional factor ramp_A/ramp_B.\nramp_B=ramp_A*ramp_B_factor/4096")
 
 # group: modulation
-m.add( name="lock_sin_ref"       , fpga_reg="sin_ref"       , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="lock-in modulation sinus harmonic reference")
-m.add( name="lock_cos_ref"       , fpga_reg="cos_ref"       , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="lock-in modulation cosinus harmonic reference")
-m.add( name="lock_cos_1f"        , fpga_reg="cos_1f"        , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="lock-in modulation sinus harmonic signal with phase relation to reference")
-m.add( name="lock_cos_2f"        , fpga_reg="cos_2f"        , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="lock-in modulation sinus harmonic signal with phase relation to reference and double frequency")
-m.add( name="lock_cos_3f"        , fpga_reg="cos_3f"        , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="lock-in modulation sinus harmonic signal with phase relation to reference and triple frequency")
+m.add( name="lock_sin_ref"       , fpga_reg="sin_ref"       , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="output reference, sine (DDS, +-4095)")
+m.add( name="lock_cos_ref"       , fpga_reg="cos_ref"       , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="output reference, cosine (DDS, +-4095)")
+m.add( name="lock_x_ref"         , fpga_reg="x_ref"         , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="local oscillator in phase (demodulation of X)")
+m.add( name="lock_y_ref"         , fpga_reg="y_ref"         , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="modulation"     , desc="local oscillator in quadrature (demodulation of Y)")
 
 
 # group: inout
@@ -870,11 +889,8 @@ m.add( name="lock_oscA"          , fpga_reg="oscA"          , val=0    , rw=Fals
 m.add( name="lock_oscB"          , fpga_reg="oscB"          , val=0    , rw=False, nbits=14, min_val=-8192     , max_val=8191      , fpga_update=False, signed=True , group="inout"          , desc="signal for Oscilloscope Channel B")
 
 # group: product_signals
-m.add( name="lock_X_28"         , fpga_reg="X_28"         , val=0    , rw=False, nbits=28, min_val=-134217728, max_val=134217727 , fpga_update=False, signed=True , group="product_signals", desc="Demodulated signal from cos_ref (in phase)")
-m.add( name="lock_Y_28"         , fpga_reg="Y_28"         , val=0    , rw=False, nbits=28, min_val=-134217728, max_val=134217727 , fpga_update=False, signed=True , group="product_signals", desc="Demodulated signal from sin_ref (quadrature)")
-m.add( name="lock_F1_28"         , fpga_reg="F1_28"         , val=0    , rw=False, nbits=28, min_val=-134217728, max_val=134217727 , fpga_update=False, signed=True , group="product_signals", desc="Demodulated signal from cos_1f")
-m.add( name="lock_F2_28"         , fpga_reg="F2_28"         , val=0    , rw=False, nbits=28, min_val=-134217728, max_val=134217727 , fpga_update=False, signed=True , group="product_signals", desc="Demodulated signal from cos_2f")
-m.add( name="lock_F3_28"         , fpga_reg="F3_28"         , val=0    , rw=False, nbits=28, min_val=-134217728, max_val=134217727 , fpga_update=False, signed=True , group="product_signals", desc="Demodulated signal from cos_3f")
+m.add( name="lock_X_28"         , fpga_reg="X_28"         , val=0    , rw=False, nbits=28, min_val=-134217728, max_val=134217727 , fpga_update=False, signed=True , group="product_signals", desc="Demodulated signal from x_ref (in phase)")
+m.add( name="lock_Y_28"         , fpga_reg="Y_28"         , val=0    , rw=False, nbits=28, min_val=-134217728, max_val=134217727 , fpga_update=False, signed=True , group="product_signals", desc="Demodulated signal from y_ref (quadrature)")
 m.add( name="lock_cnt_clk"       , fpga_reg="cnt_clk"       , val=0    , rw=False, nbits=32, min_val=0          , max_val=4294967295, fpga_update=False, signed=False, group="product_signals", desc="Clock count")
 m.add( name="lock_cnt_clk2"      , fpga_reg="cnt_clk2"      , val=0    , rw=False, nbits=32, min_val=0          , max_val=4294967295, fpga_update=False, signed=False, group="product_signals", desc="Clock count")
 m.add( name="lock_read_ctrl"     , fpga_reg="read_ctrl"     , val=0    , rw=True , nbits=3 , min_val=0          , max_val=7         , fpga_update=True , signed=False, group="product_signals", desc="[unused,start_clk,Freeze]")
@@ -967,6 +983,9 @@ for r in [ y for y in filter(lambda x: ( x.c_update==None and x.fpga_reg!=None) 
 for i in [ y  for y in filter(lambda x:  x.name[-3:]=='_28' , m) ]:
     i.name=i.name[:-3]
 
+# lock_in+pid_plus: pll_ftw (read only) goes to the two parameters lock_pll_ftw_hi / lo
+f['pll_ftw'].c_update = '0'
+
 # For all the rest, the main reg will be asocciated with the variable with same name
 for r in f:
     if r.c_update==None:
@@ -989,20 +1008,40 @@ for i,ii in enumerate([ 'lock_ctrl_aux_lock_now',
 f['lock_control'].c_update+=' '*43+'((int)params[{:30s}].value)   *  {:>4d}  ) '.format(m['lock_ctrl_aux_lock_trig_rise'].cdef,2**10)
 # v2.3.13: written only when the value composed from lock_ctrl_aux_* changes (lock_control_written, src/lock.c),
 # so an unrelated change does not rewrite a value written to the register from outside the controller
+# lock_in+pid_plus: the blocks written by hand in lock.c (v2.3.18 / v2.3.23 of lock_in+pid_harmonic), so that
+# the FPGAUPDATE dock is regenerated as it is
 f['lock_control'].c_block = ('{ /* v2.3.13: lock_control is command + configuration (doc/lock_control.md). Written only when\n'
-                             '   * the value composed from lock_ctrl_aux_* changes (keep this block if the dock is regenerated) */\n'
-                             '    uint32_t lc = (uint32_t) (\n'+
-                             ' +\n'.join( ' '*8+'((int)params[{:30s}].value) * {:>4d}'.format(m[ii].cdef,2**(i if i<9 else 10))
-                                         for i,ii in enumerate([ 'lock_ctrl_aux_lock_now', 'lock_ctrl_aux_launch_lock_trig',
-                                                                 'lock_ctrl_aux_pidB_enable_ctrl', 'lock_ctrl_aux_pidA_enable_ctrl',
-                                                                 'lock_ctrl_aux_ramp_enable_ctrl', 'lock_ctrl_aux_set_pidB_enable',
-                                                                 'lock_ctrl_aux_set_pidA_enable', 'lock_ctrl_aux_set_ramp_enable',
-                                                                 'lock_ctrl_aux_trig_type', 'lock_ctrl_aux_lock_trig_rise' ]) )+' );\n'
-                             '    if (lc != lock_control_written) {\n'
-                             '        g_lock_reg->lock_control = lc;\n'
-                             '        lock_control_written     = lc;\n'
-                             '    }\n'
+                             '   * the value composed from lock_ctrl_aux_* changes (keep this block if the dock is regenerated).\n'
+                             '   * v2.3.23: without the request bits held until the scope is armed (lock_ctrl_hold) */\n'
+                             '    pthread_mutex_lock(&lock_ctrl_mutex);\n'
+                             '    lock_ctrl_params = params;\n'
+                             '    lock_control_write_locked(params);\n'
+                             '    pthread_mutex_unlock(&lock_ctrl_mutex);\n'
                              '}')
+f['lock_trig_val'].c_block = ('{ /* v2.3.18: lock trigger registers, written only when their parameter changes (see lock_trig_known;\n'
+                              '   * keep this block if the dock is regenerated) */\n'
+                              '    int32_t  tv = (int32_t)  params[LOCK_LOCK_TRIG_VAL ].value;\n'
+                              '    uint32_t tt = lock_float_to_u32(params[LOCK_LOCK_TRIG_TIME_VAL].value);\n'
+                              '    uint32_t ts = (uint32_t)(int)params[LOCK_LOCK_TRIG_SW  ].value;\n'
+                              '    if (!lock_trig_known || tv != lock_trig_val_par) {\n'
+                              '        g_lock_reg->lock_trig_val  = tv;\n'
+                              '        lock_trig_val_par  = tv;\n'
+                              '        lock_trig_val_reg  = (int32_t) g_lock_reg->lock_trig_val;    /* as the FPGA keeps it */\n'
+                              '    }\n'
+                              '    if (!lock_trig_known || tt != lock_trig_time_par) {\n'
+                              '        g_lock_reg->lock_trig_time = tt;\n'
+                              '        lock_trig_time_par = tt;\n'
+                              '        lock_trig_time_reg = g_lock_reg->lock_trig_time;\n'
+                              '    }\n'
+                              '    if (!lock_trig_known || ts != lock_trig_sw_par) {\n'
+                              '        g_lock_reg->lock_trig_sw   = ts;\n'
+                              '        lock_trig_sw_par   = ts;\n'
+                              '        lock_trig_sw_reg   = g_lock_reg->lock_trig_sw;\n'
+                              '    }\n'
+                              '    lock_trig_known = 1;\n'
+                              '}')
+f['lock_trig_time'].c_block = ''   # written in the block of lock_trig_val
+f['lock_trig_sw'  ].c_block = ''
 f['stream_ip'].c_block = ('{ /* v2.3.10: stream_ip is a full uint32 written exactly by c/lock; params are\n'
                           '   * float (24-bit mantissa) and (int) of a value >= 2^31 saturates. Write it\n'
                           '   * only if the param is not the float echo of the register (keep this block\n'
@@ -1037,9 +1076,10 @@ def main_update_params(indent=1):
 def main_update_fpga(indent=1):
     txt=txt_buff(n=indent)
     for r in f:
-        if r.rw and r.c_block:
+        if r.rw and r.c_block is not None:
             for line in r.c_block.split('\n'):
-                txt.add(line)
+                if line:
+                    txt.add(line)
         elif r.rw:
             txt.add('g_lock_reg->{:25s} = {:25s};'.format(r.name,r.c_update) )
         else:
@@ -1243,7 +1283,7 @@ if __name__ == '__main__' and do_main:
                            txt  = [main_defh()])
 
     replace_pattern(filename , pattern = ['^#define[ ]+PARAMS_NUM[ ]+[0-9]+'],
-                               txt     = [ '#define PARAMS_NUM        {:>3d}'.format(m[-1].index+1) ])
+                               txt     = [ '#define PARAMS_NUM        {:>3d}   /* v2.3.23: + 4 read-only scope state params (SCOPE_GEN_PARAM ...) */'.format(m[-1].index+1+4) ])
 
 
 
@@ -1446,18 +1486,9 @@ h['lock_sf_BfrzI'                 ].type = 'checkbox'
 
 h['lock_signal_sw'                ].type = 'select'
 h['lock_sg_amp0'                  ].type = 'select'
-h['lock_sg_amp1'                  ].type = 'select'
-h['lock_sg_amp2'                  ].type = 'select'
-h['lock_sg_amp3'                  ].type = 'select'
 
 h['lock_lpf_F0_tau'               ].type = 'select'
 h['lock_lpf_F0_order'             ].type = 'select'
-h['lock_lpf_F1_tau'               ].type = 'select'
-h['lock_lpf_F1_order'             ].type = 'select'
-h['lock_lpf_F2_tau'               ].type = 'select'
-h['lock_lpf_F2_order'             ].type = 'select'
-h['lock_lpf_F3_tau'               ].type = 'select'
-h['lock_lpf_F3_order'             ].type = 'select'
 h['lock_error_sw'                 ].type = 'select'
 h['lock_error_offset'             ].type = 'number'
 h['lock_mod_out1'                 ].type = 'number'
@@ -1465,9 +1496,7 @@ h['lock_mod_out2'                 ].type = 'number'
 
 
 
-h['lock_gen_mod_phase'            ].type = 'number'
 
-h['lock_gen_mod_hp'               ].type = 'number'
 
 
 h['lock_stream_ip'                ].type = 'text'
@@ -1874,9 +1903,6 @@ h['lock_trig_sw'  ].control = select(idd="lock_trig_sw"   ,
                      )
 
 h["lock_sg_amp0"  ].control = select(idd="lock_sg_amp0"   ,items=['x1','x2','x4','x8','x16','x32','x64','x128','x256','x512','x1k', 'x2k', 'x4k', 'x8k', 'x16k', 'x32k', 'x64k', 'x128k', 'x256k', 'x512k'])
-h["lock_sg_amp1"  ].control = select(idd="lock_sg_amp1"   ,items=['x1','x2','x4','x8','x16','x32','x64','x128','x256','x512'])
-h["lock_sg_amp2"  ].control = select(idd="lock_sg_amp2"   ,items=['x1','x2','x4','x8','x16','x32','x64','x128','x256','x512'])
-h["lock_sg_amp3"  ].control = select(idd="lock_sg_amp3"   ,items=['x1','x2','x4','x8','x16','x32','x64','x128','x256','x512'])
 # h["lock_sg_amp_sq"].control = select(idd="lock_sg_amp_sq" ,items=['x1','x2','x4','x8','x16','x32','x64','x128','x256','x512'])
 
 
@@ -1899,14 +1925,8 @@ for i in arange(16):
 
 
 h["lock_lpf_F0_tau"   ].control = select(idd="lock_lpf_F0_tau"    ,items=lpf_F0_tau_items )
-h["lock_lpf_F1_tau"   ].control = select(idd="lock_lpf_F1_tau"    ,items=lpf_F0_tau_items )
-h["lock_lpf_F2_tau"   ].control = select(idd="lock_lpf_F2_tau"    ,items=lpf_F0_tau_items )
-h["lock_lpf_F3_tau"   ].control = select(idd="lock_lpf_F3_tau"    ,items=lpf_F0_tau_items )
 
 h["lock_lpf_F0_order"   ].control = select(idd="lock_lpf_F0_order"    ,items=['OFF', '1', '2'])
-h["lock_lpf_F1_order"   ].control = select(idd="lock_lpf_F1_order"    ,items=['OFF', '1', '2'])
-h["lock_lpf_F2_order"   ].control = select(idd="lock_lpf_F2_order"    ,items=['OFF', '1', '2'])
-h["lock_lpf_F3_order"   ].control = select(idd="lock_lpf_F3_order"    ,items=['OFF', '1', '2'])
 
 h["lock_pidA_PSR"].control = select(idd="lock_pidA_PSR",items=['/1','/8','/64','/1024','/4096'])
 h["lock_pidA_ISR"].control = select(idd="lock_pidA_ISR",items=['8 ns','64 ns','512 ns','8 us','65 us','524 us','8 ms','67 ms','537 ms','9 s'])

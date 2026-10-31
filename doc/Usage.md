@@ -1,6 +1,6 @@
 # Using the App from the web interface
 
-How to use `lock_in+pid_harmonic` **v2.3.24** from the browser, panel by panel, and the usual procedures:
+How to use `lock_in+pid_plus` **v2.3.24** from the browser, panel by panel, and the usual procedures:
 scan, see a peak, get an error signal with the lock-in, close a lock and check it. Technical data of each
 instrument is in [App.md](App.md); registers in [FPGA.md](FPGA.md).
 
@@ -26,13 +26,13 @@ The screenshots were taken on RP2 (RedPitaya_OS 2.04-35) with v2.3.24 (the panel
 GIF and the Config dialog) and v2.3.14-v2.3.17 (the two Time trigger fields, the config load window, the
 Choose from graph warning and the Restart dialog), against a
 simulated peak made by `dummy_simulator` on a second board, with the test configurations
-`test_files/lock_in+pid_harmonic__lock_mode.json` and `__scan_mode.json` (see [Procedures](#procedures)). Some
+`test_files/lock_in+pid_plus__lock_mode.json` and `__scan_mode.json` (see [Procedures](#procedures)). Some
 screenshots taller than the browser window are two screenshots of the same page joined.
 
 ## Opening the App
 
 Install the App (see the [README](../README.md#installation)) and open
-`http://rp-XXXXXX.local/lock_in+pid_harmonic/` (or choose it in the main menu of the Red Pitaya). The page
+`http://rp-XXXXXX.local/lock_in+pid_plus/` (or choose it in the main menu of the Red Pitaya). The page
 starts the App (loads the FPGA and the C controller) and, with **Load last config on init** checked (default,
 Config dialog, since v2.3.27), restores the last settings used in this browser (any tab); unchecked, the App starts
 with its default parameters (see [Saving and loading configurations](#saving-and-loading-configurations)). If the
@@ -171,7 +171,7 @@ The main part of the panel (from top to bottom):
 - **State label**: OFF / ARMED / LOCKED and the number of locks since the FPGA was loaded.
 - **Capture Lock** (on by default): every lock request from the page captures the closing of the loop in
   the scope and freezes the trace. **Fire on click** (on by default): with *Choose from graph*, a click on
-  the plot sets the trigger value and fires *Trigger Lock*. Design: [`lock_capture.md`](../lock_in+pid_harmonic/doc/lock_capture.md).
+  the plot sets the trigger value and fires *Trigger Lock*. Design: [`lock_capture.md`](../lock_in+pid_plus/doc/lock_capture.md).
 - **config** (open it with its title):
 
 ![Lock Control config](.Usage/panel_lock_control_config.jpg)
@@ -195,7 +195,7 @@ The main part of the panel (from top to bottom):
     *RL reset*. Not tested on this version (see [App.md](App.md#re-lock-and-step-response)).
   - Step response: *Jump ctrl_A*, *Jump ctrl_B*, *Freeze during step* (A/B out, A/B int), *Start Step Responce*.
 
-How the lock control works inside: [`lock_control.md`](../lock_in+pid_harmonic/doc/lock_control.md).
+How the lock control works inside: [`lock_control.md`](../lock_in+pid_plus/doc/lock_control.md).
 
 ### Streaming
 
@@ -296,7 +296,7 @@ used from the UI. Those conversions are:
 ## Procedures
 
 These procedures follow `test_files/lock_test.md`, the procedure used to test every version on the board.
-The example numbers are those of the test configurations `test_files/lock_in+pid_harmonic__scan_mode.json`
+The example numbers are those of the test configurations `test_files/lock_in+pid_plus__scan_mode.json`
 and `__lock_mode.json`: a system with a resonance (a peak) whose control input is OUT1 and whose response is
 measured on IN1.
 

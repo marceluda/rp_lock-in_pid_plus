@@ -1,6 +1,6 @@
 # FPGA register map
 
-Register map of the FPGA design of `lock_in+pid_harmonic` **v2.3.24** (branch `master`, Vivado 2020.1,
+Register map of the FPGA design of `lock_in+pid_plus` **v2.3.24** (branch `master`, Vivado 2020.1,
 RedPitaya-FPGA project `v0.94`, model Z10 / STEMlab 125-14).
 
 All registers are 32-bit words on the AXI general purpose bus of the Zynq, accessed from Linux through
@@ -20,12 +20,12 @@ on the bus; unused addresses read 0.
 Related documents: [App.md](App.md) (what each instrument does, with ranges in physical units),
 [Structure.md](Structure.md) (how the registers are connected inside the FPGA), [Remote.md](Remote.md)
 (how to read and write them over HTTP), and the design notes of the lock control
-[`lock_control.md`](../lock_in+pid_harmonic/doc/lock_control.md) and of the lock capture
-[`lock_capture.md`](../lock_in+pid_harmonic/doc/lock_capture.md).
+[`lock_control.md`](../lock_in+pid_plus/doc/lock_control.md) and of the lock capture
+[`lock_capture.md`](../lock_in+pid_plus/doc/lock_capture.md).
 
 ## Memory map of the blocks
 
-Source: `lock_in+pid_harmonic/fpga/README.md` and `fpga/prj/v0.94/rtl/red_pitaya_top.sv` (`sys[0..7]`).
+Source: `lock_in+pid_plus/fpga/README.md` and `fpga/prj/v0.94/rtl/red_pitaya_top.sv` (`sys[0..7]`).
 
 | Base address | Size used | Block | Notes |
 |---|---|---|---|
@@ -53,7 +53,7 @@ Source: `lock_in+pid_harmonic/fpga/README.md` and `fpga/prj/v0.94/rtl/red_pitaya
 Sources: the bus decoder of `fpga/prj/v0.94/rtl/lock.v` (block `[FPGA MEMORY DOCK]`, l. 1014-1315: reset
 values l. 1023-1089, writes l. 1091-1191, reads l. 1212-1311; v2.3.24), declarations l. 57-126 (bus-read
 copies l. 220-225), and
-`lock_in+pid_harmonic/c/lock.txt`. Absolute address = `0x40600000 + offset`. Index = `offset / 4` (the
+`lock_in+pid_plus/c/lock.txt`. Absolute address = `0x40600000 + offset`. Index = `offset / 4` (the
 index used by `c/lock`, `py/hugo.py` and `lock.txt`).
 
 Column legend: **RW** read/write, **R** read only (writes ignored). **Bits** = width of the FPGA register.
@@ -162,6 +162,38 @@ The 28-bit outputs scale as `X_28 ≈ A · 2^11`, where `A` is the amplitude (in
 `signal_i` in phase with `cos_ref` (derived from the RTL, `lock.v` l. 769-790; the same factor is used by
 `control_finn.py` `get_XY()`: `V = X_28 / 2^11 / 8192`).
 
+### Lock-in reference (lock_in+pid_plus)
+
+`lock/lia_ref.v` (v0.9.0). Replaces `gen_mod_h.v`: the registers `gen_mod_phase` (0x90), `gen_mod_hp` (0x94), `cos_1f..3f`
+(0xC8–0xD0), `sg_amp1..3` (0x58–0x60), `lpf_F1..3` (0x68–0x70) and `F1_28..F3_28` (0xF4–0xFC) **no longer exist** (they read
+0; the descriptions of them in this page are the ones of `lock_in+pid_harmonic`). `cos_ref` (0xC4) / `sin_ref` (0xC0) are the
+output reference (DDS, ±4095); `X_28` / `Y_28` are demodulated with `x_ref` / `y_ref`.
+
+| Offset | Name | Bits | R/W | Reset | Description |
+|---|---|---|---|---|---|
+| 0x18C | `lia_ftw` | 32 u | RW | 1704352 | frequency of the reference: f = ftw·125e6/2^32 (49.603 kHz) |
+| 0x190 | `lia_phase` | 14 u | RW | 0 | phase of x_ref / y_ref (16384 = 360°) |
+| 0x194 | `ref_sw` | 2 u | RW | 0 | reference of x_ref / y_ref: 0 internal DDS, 1 DIO0_P, 2 IN1, 3 IN2 (ADPLL) |
+| 0x198 | `ref_hyst` | 13 u | RW | 64 | hysteresis of the IN1/IN2 comparator (up at x ≥ 0, down at x < −hyst) |
+| 0x19C | `pll_reset` | 1 | RW | 0 | ADPLL reset |
+| 0x1A0 | `pll_kp_sh` | 5 u | RW | 3 | kp = 2^−kp_sh |
+| 0x1A4 | `pll_ki_sh` | 5 u | RW | 8 | ki = 2^−ki_sh (critical: 2·kp_sh+2) |
+| 0x1A8 | `pll_phase_off` | 16 s | RW | −16384 | phase of the NCO at the rising edge (65536 = 360°) |
+| 0x1AC | `pll_lat_comp` | 10 u | RW | 152 | latency compensated, clk with 4 fractional bits (9.5 clk) |
+| 0x1B0 | `pll_lock_thr` | 15 u | RW | 1024 | lock threshold of \|phase error\| (65536 = 360°) |
+| 0x1B4 | `pll_blank` | 8 u | RW | 32 | blanking of the reference after each change (clk) |
+| 0x1B8 | `pll_status` | 7 u | R | — | {n_reacq[2:0], state[1:0] (0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK), ref_lost, locked}; locked = 13 |
+| 0x1BC | `pll_ftw` | 32 u | R | — | measured frequency: f = ftw·125e6/2^32 |
+| 0x1C0 | `pll_err` | 16 s | R | — | phase error of the last edge (65536 = 360°) |
+| 0x1C4 | `pll_period` | 24 u | R | — | measured period (clk) |
+| 0x1C8 | `x_ref` | 14 s | R | — | local oscillator in phase |
+| 0x1CC | `y_ref` | 14 s | R | — | local oscillator in quadrature |
+
+Selectors that changed: scope (oscA_sw/oscB_sw) 14 `x_ref`, 15 `y_ref`, 16 binary external reference (±8191), 19 ADPLL
+error/4 (±8192 = ±180°), 20 ADPLL locked (±8191), 21 0; out1_sw/out2_sw 5 `x_ref`, 6 `y_ref`, 7 binary reference;
+signal_sw 5 `x_ref`; error_sw / pidX_sw / lock_trig_sw 3..5 = 0; trig_sw bit 3 (8) = period of the local oscillator.
+Limits of the ADPLL (pruebas/DDS): f_ref ≥ ~8.4 Hz, f_ref < 125 MHz/(2·blank) (1.95 MHz with blank 32), P ≥ ~16 clk.
+
 ### Ramp (scan)
 
 | Offset | Idx | Name | R/W | Bits | s/u | Range | Reset | Function |
@@ -229,7 +261,7 @@ PID B is identical to PID A at offset `+0x34` (indices +13).
 
 #### `lock_control` (0x018)
 
-Design and state machine: [`lock_control.md`](../lock_in+pid_harmonic/doc/lock_control.md) §2.1-2.2
+Design and state machine: [`lock_control.md`](../lock_in+pid_plus/doc/lock_control.md) §2.1-2.2
 (`lock/lock_ctrl.v`). Summary:
 
 | Bit | Parameter of the C controller | Meaning |
@@ -399,10 +431,10 @@ Lock `osc_ctrl_w` → scope `osc_ctrl_i` (`lock.v` l. 260, `rp_scope_com.v` l. 1
 
 ## Register description files (`lock.txt`, `osc.txt`)
 
-`lock_in+pid_harmonic/c/lock.txt` and `c/osc.txt` are CSV files `name,index,signed,read_only,min,max`
+`lock_in+pid_plus/c/lock.txt` and `c/osc.txt` are CSV files `name,index,signed,read_only,min,max`
 generated by `resources/config_tool.py` from the same table that generates the register blocks of
 `lock.v`, `c/lock.c`, `c/osc.c` and `src/`. They are installed with the App and served by nginx at
-`http://rp-XXXXXX.local/lock_in+pid_harmonic/c/lock.txt` and `.../c/osc.txt`; `control_finn.py` reads them
+`http://rp-XXXXXX.local/lock_in+pid_plus/c/lock.txt` and `.../c/osc.txt`; `control_finn.py` reads them
 to know the names. `c/lock` and `c/osc` have the same tables compiled in. Since v2.3.15 the ranges follow the
 RTL (`osc_ctrl` 0..3, `pidA_sw`/`pidB_sw` 0..15, `rl_state` 0..0, `Dec` 0..1048575, `TrgUnlock` 0..1), and
 `c/osc` addresses each register by its `index` column (not by its position in the table).

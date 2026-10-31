@@ -18,7 +18,7 @@ from control_finn import RedPitayaApp, reg_labels
 #%%  Connect to RP
 
 # URL of the App (as copied from the browser; '?type=run' is removed)
-URL = os.environ.get('RP_URL', 'http://rp-XXXXXX.local/lock_in+pid_harmonic/?type=run')
+URL = os.environ.get('RP_URL', 'http://rp-XXXXXX.local/lock_in+pid_plus/?type=run')
 
 rp =  RedPitayaApp(URL)
 
@@ -43,7 +43,7 @@ print('scope of the web page, trig_mode (0 Auto, 1 Normal, 2 Single):', rp.scope
 rp.lock.oscA_sw = 'cos_ref'
 rp.lock.oscB_sw = 'sin_ref'
 
-rp.lock.gen_mod_hp = 255
+rp.set_freq_hz(193.8)   # lock_in+pid_plus: reference frequency (was rp.lock.gen_mod_hp = 255, 193.8 Hz)
 
 # trigger on the rising edge of channel A (cos_ref) at 0, 20 samples before the trigger
 rp.osc.measure('A_rising', dec=256 , trig_pos=20 , threshold=0, wait=True)
@@ -63,7 +63,7 @@ rp.plot_meas()
 rp.lock.oscA_sw = 'cos_ref'
 rp.lock.oscB_sw = 'sin_ref'
 
-rp.lock.gen_mod_hp = 255
+rp.set_freq_hz(193.8)   # lock_in+pid_plus: reference frequency (was rp.lock.gen_mod_hp = 255, 193.8 Hz)
 
 # measure + wait + curv in one call. raw=False: Volts
 tt, ch1, ch2 = rp.acquire('A_rising', dec=256 , trig_pos=20, raw=False)
@@ -103,7 +103,7 @@ print('trig_mode:', rp.scope_mode())
 rp.lock.oscA_sw = 'cos_ref'
 rp.lock.oscB_sw = 'sin_ref'
 
-rp.lock.gen_mod_hp = 255
+rp.set_freq_hz(193.8)   # lock_in+pid_plus: reference frequency (was rp.lock.gen_mod_hp = 255, 193.8 Hz)
 
 rp.osc.measure('A_rising', dec=256 , trig_pos=20 , wait=True)
 
@@ -139,9 +139,9 @@ plt.plot(tt,ch1,tt,ch2)
 #%% Lock-in: input, frequency, phase, filters, gains  #########################
 
 rp.set_signal('in1')                 # lock-in input (signal_sw)
-print('f =', rp.set_freq_hz(10e3), 'Hz')          # closest modulation frequency (gen_mod_hp)
-print('f =', rp.set_freq(255), 'Hz')               # or with the register value
-print('phase =', rp.set_phase(630), 'deg')         # cos_1f..3f phase (2520 = 360 deg)
+print('f =', rp.set_freq_hz(10e3), 'Hz')          # closest reference frequency (lia_ftw, 0.0291 Hz steps)
+print('f =', rp.set_freq(6658), 'Hz')              # or with the tuning word (lia_ftw: f = ftw*125e6/2**32)
+print('phase =', rp.set_phase(4096), "deg")        # phase of x_ref / y_ref (16384 = 360 deg)
 rp.set_modulation_amplitud(-1, ch='out1')          # -1: no modulation added to OUT1
 
 rp.set_lpf(tau_exponent=15, order=2, line='ref')   # X, Y: tau = 8 ns * 2**15 = 262 us, 2nd order
@@ -166,7 +166,7 @@ rp.lock.out1_sw  = 'ctrl_A'          # OUT1 = PID A + ramp A
 
 #%% Ramp (scan)  ##############################################################
 
-# Same ramp as the lock_mode config (test_files/lock_in+pid_harmonic__lock_mode.json): +-5000 counts with
+# Same ramp as the lock_mode config (test_files/lock_in+pid_plus__lock_mode.json): +-5000 counts with
 # step=400 gives a triangle of ~64 ms (scan floor every ~64 ms), so the 16.58 ms time trigger of the Lock cell
 # below falls inside the rising half. ramp_step is a divider of the period: a smaller step is a FASTER ramp
 # (step=100, +-4000 gives ~12.9 ms, shorter than 16.58 ms: the time trigger would never fire).
@@ -182,11 +182,11 @@ print(rp.lock_status())
 # (set_modulation_amplitud(-1)), changed frequency, phase, filters and gain, and left PID A with kp = ki = 0.
 # Without modulation there is no error signal (the level trigger never fires) and with kp = ki = 0 there is no
 # feedback (the lock "closes", LOCKED, but holds nothing). Restore the lock-in and PID A of the lock_mode config
-# (test_files/lock_in+pid_harmonic__lock_mode.json, the one of the lock tests with dummy_simulator) first:
+# (test_files/lock_in+pid_plus__lock_mode.json, the one of the lock tests with dummy_simulator) first:
 RESTORE_LOCK_MODE = True
 if RESTORE_LOCK_MODE:
     rp.set_signal('in1')                               # lock-in input
-    rp.set_freq(0)                                     # gen_mod_hp 0: 49.603 kHz
+    rp.set_freq_hz(49603.17)                           # 49.603 kHz (default of lock_in+pid_plus)
     rp.set_phase(0)
     rp.set_modulation_amplitud(100, ch='out1')         # A Out1 = 100 (as lock_mode)
     rp.set_modulation_amplitud(-1, ch='out2')
@@ -280,7 +280,7 @@ def REgtoIP(val):
 
 
 rp.lock.oscA_sw  = 'sin_ref'
-rp.lock.oscB_sw  = 'cos_3f'
+rp.lock.oscB_sw  = 'y_ref'
 
 
 

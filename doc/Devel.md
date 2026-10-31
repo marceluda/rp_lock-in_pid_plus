@@ -1,6 +1,6 @@
 # Development: building and modifying the App
 
-How to build, modify, test and install `lock_in+pid_harmonic` v2.3.24 (branch `master`). The internal
+How to build, modify, test and install `lock_in+pid_plus` v2.3.24 (branch `master`). The internal
 structure is explained in [Structure.md](Structure.md) and the registers in [FPGA.md](FPGA.md).
 
 - [Source tree](#source-tree)
@@ -19,7 +19,7 @@ structure is explained in [Structure.md](Structure.md) and the registers in [FPG
 ## Source tree
 
 ```
-rp_lock-in_pid_h/
+rp_lock-in_pid_plus/
 ├── Makefile                 # all = App build + zip + tar into archive/
 ├── settings.sh              # environment for the C build (Vivado 2015.2 + Linaro)
 ├── _build_number            # BUILD_NUMBER=N (incremented by make clean_*), not versioned
@@ -34,7 +34,7 @@ rp_lock-in_pid_h/
 │   ├── streaming/           # TCP receiver for the streaming (server.c, read_bin.py)
 │   ├── process_web_download/, rp_cmds/, code_helpers/ (muxer generator, sin/cos tables)
 │   └── README.md            # streaming and remote control notes
-└── lock_in+pid_harmonic/    # the App (this folder is what is installed on the board)
+└── lock_in+pid_plus/    # the App (this folder is what is installed on the board)
     ├── Makefile             # controller, c tools, FPGA, target/, zip, tar, upload
     ├── index.html           # web interface (HTML + JS in one file)
     ├── css/  js/            # styles, jquery.mousewheel, js.cookie
@@ -104,7 +104,7 @@ adapted (it sources `/opt/Xilinx/Vivado/2015.2/settings64.sh`).
 Load the C environment:
 
 ```bash
-cd rp_lock-in_pid_h
+cd rp_lock-in_pid_plus
 source settings.sh          # sources /opt/Xilinx/Vivado/2015.2/settings64.sh, adds Linaro to PATH,
                             # exports TOOLCHAIN_PATH and CROSS_COMPILE=arm-linux-gnueabihf-
 ```
@@ -115,19 +115,19 @@ whether `settings.sh` was sourced: both environments never mix.
 ## Building everything
 
 ```bash
-cd rp_lock-in_pid_h
+cd rp_lock-in_pid_plus
 source settings.sh
 LANG=C make
 ```
 
 This builds the controller, the `c/` tools and, if any FPGA source changed, the FPGA (about 30 min), then
-`target/` and the packages `archive/lock_in+pid_harmonic-<version>-<build>-devbuild.{zip,tar.gz}`.
+`target/` and the packages `archive/lock_in+pid_plus-<version>-<build>-devbuild.{zip,tar.gz}`.
 
 A typical rebuild after changing only C or the web page (as devAgent does, FPGA untouched):
 
 ```bash
 source settings.sh
-make -C lock_in+pid_harmonic clean_app && LANG=C make
+make -C lock_in+pid_plus clean_app && LANG=C make
 ```
 
 `clean_app` and `clean_fpga` increment the build number in `_build_number`.
@@ -138,11 +138,11 @@ Root `Makefile`:
 
 | Target | Action |
 |---|---|
-| `make` / `make all` | `make -C lock_in+pid_harmonic all zip tar` (packages in `archive/`) |
-| `make clean` | `make -C lock_in+pid_harmonic clean` |
-| `make upload` | `make -C lock_in+pid_harmonic upload` |
+| `make` / `make all` | `make -C lock_in+pid_plus all zip tar` (packages in `archive/`) |
+| `make clean` | `make -C lock_in+pid_plus clean` |
+| `make upload` | `make -C lock_in+pid_plus upload` |
 
-`lock_in+pid_harmonic/Makefile`:
+`lock_in+pid_plus/Makefile`:
 
 | Target | Action |
 |---|---|
@@ -151,12 +151,12 @@ Root `Makefile`:
 | `controllerhf.so` | builds three variants of the controller: `controllerhf_dbg.so` (DEBUG on), `controllerhf_rld.so` (RELOAD dock) and `controllerhf.so` (the one packaged), editing `src/main.h` / `src/main.c` with `sed` between builds |
 | `c_tools` | `make -C c all` (cross compiled `lock`, `osc`, `streaming`, `stream_tcp_osc_cmd`) |
 | `fpga` | `red_pitaya.bit` (from `fpga/`), `fpga.bit` (copy) and `fpga.bit.bin` (bootgen) |
-| `target/lock_in+pid_harmonic` | staging of the installable folder (also copies `upload_app.sh`, `resources/`, README, CHANGELOG; sets the version in `info.json` and `index.html`; removes `__pycache__`/`*.pyc`) |
+| `target/lock_in+pid_plus` | staging of the installable folder (also copies `upload_app.sh`, `resources/`, README, CHANGELOG; sets the version in `info.json` and `index.html`; removes `__pycache__`/`*.pyc`) |
 | `zip`, `tar` | packages in `../archive/` |
 | `clean`, `clean_app`, `clean_fpga`, `clean_target` | clean all / C (`src`, `c`, `*.so`, target) / FPGA / target |
 | `upload`, `upload_bit`, `upload_html`, `upload_py` | copy to the board by SSH (needs `RPIP`, on the command line or in `../_settings.env`, see below; `check_rpip` stops if it is empty). Since v2.3.15 they depend only on `target/` (`upload_html` sends the `index.html` of `target/`, with the version), make the file system writable with the `rw` script of the OS (`/opt/redpitaya/sbin/rw` with `PATH_REDPITAYA` exported on 2.0, `/boot/sbin/rw` on 0.9x), `upload` keeps `fpga.sh` at 755 and `upload_bit` also sends `fpga.bit.bin`. Never run by the build |
 
-`lock_in+pid_harmonic/fpga/Makefile`: see [FPGA](#fpga-vivado-20201).
+`lock_in+pid_plus/fpga/Makefile`: see [FPGA](#fpga-vivado-20201).
 
 Settings file `_settings.env` (root, not versioned), read by both Makefiles:
 
@@ -168,22 +168,22 @@ RPSCP=-P 22
 
 ## C controller (`controllerhf.so`)
 
-- Sources in `lock_in+pid_harmonic/src/`, `src/Makefile`: `$(CROSS_COMPILE)gcc`, `-Wall -Werror -g -fPIC`,
+- Sources in `lock_in+pid_plus/src/`, `src/Makefile`: `$(CROSS_COMPILE)gcc`, `-Wall -Werror -g -fPIC`,
   linked with `-shared -lm -lpthread`; `VERSION` and `REVISION` come from `info/info.json` and the build
   number through `CFLAGS`.
-- Build: `make -C lock_in+pid_harmonic controllerhf.so` (with `settings.sh` loaded). The files
+- Build: `make -C lock_in+pid_plus controllerhf.so` (with `settings.sh` loaded). The files
   `src/main_controllerhf.so_.c` and `src/main_controllerhf_rld.so_.c` are copies left by the Makefile.
 - To install a new `.so` on a running board: copy it and **stop + start the App**
-  (`/bazaar?stop=` then `/bazaar?start=lock_in+pid_harmonic`), so that nginx loads the new library.
+  (`/bazaar?stop=` then `/bazaar?start=lock_in+pid_plus`), so that nginx loads the new library.
 - Debug output (`TRACE`) goes to the nginx log when built with `DEBUG` (`controllerhf_dbg.so`).
 
 ## Tools of `c/` (`lock`, `osc`, streaming)
 
 | Tool | Source | Purpose |
 |---|---|---|
-| `lock` | `c/lock.c` | read/write the lock registers by name (`/lock_in+pid_harmonic/lock`) |
-| `osc` | `c/osc.c` | read/write the scope registers by name, `dump` of both buffers (`/lock_in+pid_harmonic/osc`) |
-| `streaming` | `c/streaming.c` | waits for `stream_cmd`, launches `stream_tcp_osc_cmd` (`/lock_in+pid_harmonic/streaming`, through `stream_start.sh`) |
+| `lock` | `c/lock.c` | read/write the lock registers by name (`/lock_in+pid_plus/lock`) |
+| `osc` | `c/osc.c` | read/write the scope registers by name, `dump` of both buffers (`/lock_in+pid_plus/osc`) |
+| `streaming` | `c/streaming.c` | waits for `stream_cmd`, launches `stream_tcp_osc_cmd` (`/lock_in+pid_plus/streaming`, through `stream_start.sh`) |
 | `stream_tcp_osc_cmd` | `c/stream_tcp_osc_cmd.c` | reads the scope buffers continuously and sends them over TCP: `stream_tcp_osc_cmd <host> <port> <send_min_len>` |
 
 **From the development PC (cross compilation, since v2.3.10).** `c/Makefile` uses `$(CROSS_COMPILE)gcc`
@@ -191,21 +191,21 @@ with its own flags (`-g -std=gnu11 -fstack-protector-strong`, plus `-Wno-overflo
 same as the original binaries built on the board, independent of the `CFLAGS` of the App Makefile:
 
 ```bash
-cd rp_lock-in_pid_h
+cd rp_lock-in_pid_plus
 source settings.sh                       # CROSS_COMPILE=arm-linux-gnueabihf-
-make -C lock_in+pid_harmonic c_tools     # or: make -C lock_in+pid_harmonic/c all
-make -C lock_in+pid_harmonic/c clean
+make -C lock_in+pid_plus c_tools     # or: make -C lock_in+pid_plus/c all
+make -C lock_in+pid_plus/c clean
 ```
 
 `make all`, `make app` and the packages include `c_tools`, so the binaries in `target/` always match their
-sources. Extra flags: `make -C lock_in+pid_harmonic/c EXTRA_CFLAGS=-Wall`.
+sources. Extra flags: `make -C lock_in+pid_plus/c EXTRA_CFLAGS=-Wall`.
 
 **On the board (as before v2.3.10).** With `CROSS_COMPILE` empty the same Makefile uses the native `gcc`:
 
 ```bash
 ssh root@rp-XXXXXX.local
 export PATH_REDPITAYA=/opt/redpitaya; /opt/redpitaya/sbin/rw     # read-write file system (Ecosystem 2.0)
-cd /opt/redpitaya/www/apps/lock_in+pid_harmonic/c
+cd /opt/redpitaya/www/apps/lock_in+pid_plus/c
 make clean && make all
 ```
 
@@ -214,12 +214,12 @@ The original binaries were built with gcc 5.4 on a 0.9x board. Whether RedPitaya
 
 ## FPGA (Vivado 2020.1)
 
-`lock_in+pid_harmonic/fpga/` follows the structure of
+`lock_in+pid_plus/fpga/` follows the structure of
 [RedPitaya-FPGA](https://github.com/RedPitaya/RedPitaya-FPGA) (project `v0.94`, model `Z10`), with the
 `lock` module of the App. Details: `fpga/README.md`.
 
 ```bash
-cd rp_lock-in_pid_h/lock_in+pid_harmonic/fpga
+cd rp_lock-in_pid_plus/lock_in+pid_plus/fpga
 make            # prj/v0.94/out/red_pitaya.bit + prj/v0.94/out/fpga.bit.bin (bootgen)
 make bit        # only the bitstream
 make bin        # only fpga.bit.bin from an existing red_pitaya.bit
@@ -250,7 +250,7 @@ Known: timing does not fully close; the App works. The timing of the v2.3.23 ima
 CHANGELOG (**a confirmar**). v2.3.20: WNS −0.888 ns, TNS −217.4 ns (762 endpoints; the
 references reach the lock-in 1 clock later than the outputs, so that the phase through the DAC is the one of v2.3.18).
 v2.3.19: WNS −1.099 ns, TNS −207.5 ns (774 endpoints) after
-adding pipeline registers to the lock-in, PIDs, generator and outputs ([`lock_latency.md`](../lock_in+pid_harmonic/doc/lock_latency.md));
+adding pipeline registers to the lock-in, PIDs, generator and outputs ([`lock_latency.md`](../lock_in+pid_plus/doc/lock_latency.md));
 v2.3.17: WNS −8.954 ns, TNS −9565 ns (v2.3.15: −10.035 / −8637), the worst paths were the long combinational paths of
 the loop (PID → scope muxes, outputs). If you add logic between two registers of the loop, keep it short (8 ns) or
 add a register and document its latency; the bus read of the lock module meets timing (+1.892 ns) with the 2-cycle multicycle constraint
@@ -266,7 +266,7 @@ the bus reads: see [test/](#simulations-and-tests-test).
 - The version shown in the title is set when packaging (`var app_version = 'VERSION'` is replaced in
   `target/`): test with the file from `target/`, not from the source folder.
 - To try a change on the board without rebuilding the rest, copy `index.html` (and `js/`, `css/`) to
-  `/opt/redpitaya/www/apps/lock_in+pid_harmonic/` (`upload_app.sh -w <host>` does it) and reload the page;
+  `/opt/redpitaya/www/apps/lock_in+pid_plus/` (`upload_app.sh -w <host>` does it) and reload the page;
   `nginx.conf` serves `index.html` with `Cache-Control: no-cache`.
 - Syntax check: extract the scripts and run `node --check` (as devAgent does), and run the node
   simulations of `test/`, which load the functions of `index.html`.
@@ -286,7 +286,7 @@ description, UI widget) and of the scope registers, and regenerates the code bet
 | `c/lock.c`, `c/osc.c`, `c/lock.txt`, `c/osc.txt` | `[LOCKREGS DOCK]`, `[OSCREGS DOCK]`, CSV files |
 | `py/hugo.py` | register tables |
 
-Usage (from inside `rp_lock-in_pid_h/`): `python3 resources/config_tool.py` (verilog, main, html, py), or
+Usage (from inside `rp_lock-in_pid_plus/`): `python3 resources/config_tool.py` (verilog, main, html, py), or
 with arguments `verilog|fpga`, `main`, `html`, `py`, `rp_c`, `all`, `clean`. Each run moves the modified
 files to `name_YYYYMMDD_HHmmss.ext` backups. Hand-written blocks inside a dock (e.g. the `c_block` of
 `lock_control` in `[FPGAUPDATE DOCK]`) are kept in the table of the tool; review the diff after running it.
@@ -311,7 +311,7 @@ After adding or changing a register: run the tool, rebuild FPGA + controller + t
 | `config_load_window_sim.js` | `node test/config_load_window_sim.js [--old]` | Config → load of the time window: conversion, and the real chunked send of `index.html` against a model of `rp_set_params()` (forceX handshake) plus a GET poll (v2.3.17) |
 | `last_config_sim.js` | `node test/last_config_sim.js [index.html]` | "Load last config on init" (default checked, localStorage), restore of the last config / defaults on init, hold of the last config, Load last config / Reset to defaults, Restart and recoveries restore the tab state, Lock Control below Outputs (v2.3.27, 35 checks) |
 | `config_load_block_sim.js` | `node test/config_load_block_sim.js [index.html]` | the option "Don't turn on PIDs and Ramp on config loading": unchecked by default, Config → load and Restart restore ramp / Scan enable / PIDs as saved, checked keeps them off, lock requests always 0 (v2.3.26, 10 checks) |
-| `lock_latency_tb.sv` | `test/lock_latency_sim.sh [work_dir [old_ref]]` (Vivado 2020.1 xsim) | `lock.v` of the working tree side by side with the one of a commit (default v2.3.18): every signal is the old one delayed by the latency of [`lock_latency.md`](../lock_in+pid_harmonic/doc/lock_latency.md), bit by bit (v2.3.19); prints `TB RESULT: PASS` |
+| `lock_latency_tb.sv` | `test/lock_latency_sim.sh [work_dir [old_ref]]` (Vivado 2020.1 xsim) | `lock.v` of the working tree side by side with the one of a commit (default v2.3.18): every signal is the old one delayed by the latency of [`lock_latency.md`](../lock_in+pid_plus/doc/lock_latency.md), bit by bit (v2.3.19); prints `TB RESULT: PASS` |
 | `auto_set_c_sim/` | `test/auto_set_c_sim/run.sh [src dir]` | the real C controller compiled for the PC with fake `/dev/mem` (`fake_hw.h`, `harness.c`): AUTO after a capture, forceX; since v2.3.23 also a model of the circular scope buffer and of the lock pulse (slow windows, Capture Lock with history, time trigger after a stopped ramp); since v2.3.26 section 10: Auto waits for the trigger, forced after its time limit (`SIM_AUTO=1` runs only it); since v2.3.29 section 11: Raw Mode trigger level (threshold registers, AUTO in Raw Mode; since v2.3.30 also the AUTO level at the middle with a calibration offset and a normalized full scale other than 1 V, volts and Raw, and half counts) |
 | `minor_ui_sim.js` | `node test/minor_ui_sim.js [index.html]` | wheel → τ/f text, X+ up to 68.72 s, labels (v2.3.18) |
 | `ramp_mod_period_tb.v` | `test/ramp_mod_period_sim.sh [work_dir]` (Vivado 2020.1 xsim) | periods of the ramp floor/ceil triggers and of the harmonic modulation trigger on the RTL, the formulas used by Reset zoom (v2.3.21); prints `TB RESULT: PASS` |
@@ -322,7 +322,7 @@ After adding or changing a register: run the tool, rebuild FPGA + controller + t
 | `raw_trigger_sim.js` | `node test/raw_trigger_sim.js [index.html]` | the scope trigger level in Raw Mode (ADC counts): `[RAW TRIGGER]` block, Level field, Raw Mode button, Config → load, code checks of the page and of `src/` (v2.3.29, 45 checks; v2.3.30: half counts rounded as the controller and AUTO code checks, 53 checks) |
 | `trig_level_test.c` | `gcc -Wall -Werror -Isrc -o /tmp/trig_level_test test/trig_level_test.c src/fpga.c -lm && /tmp/trig_level_test` | `osc_fpga_cnv_cnt_to_trig_v()` is the inverse of `osc_fpga_cnv_v_to_cnt()` for every 14-bit level (real `src/fpga.c`, v2.3.29); levels with a fraction rounded as the page, Math.round (v2.3.30) |
 
-Run them from `lock_in+pid_harmonic/`. All exit with code 1 on failure. `--old` runs a check against the code of
+Run them from `lock_in+pid_plus/`. All exit with code 1 on failure. `--old` runs a check against the code of
 the previous version (it must fail). `lock_ctrl_tb.v` covers 32-bit time triggers ≥ 2³¹ since v2.3.15 (cases
 14-15). Results of v2.3.17 (`devAgent.md`, `build_logs/rp_lock-in_pid_h_20261009_2124_v2317c_sim.txt`):
 `lock_ctrl_sim` 35/35, `lock_bus_read_sim` PASS (0 unstable reads of 4000), `lock_ctrl_ui_sim` 28/28,
@@ -345,16 +345,16 @@ with `dummy_simulator` on a second board; reports in `reportes/lock-in_pid_h_loc
 From a package (`archive/*.tar.gz` or `.zip`, or a GitHub release):
 
 ```bash
-tar -xzf lock_in+pid_harmonic-2.3.24-<build>-devbuild.tar.gz
+tar -xzf lock_in+pid_plus-2.3.24-<build>-devbuild.tar.gz
 ./upload_app.sh rp-XXXXXX.local          # -p <ssh port>; -w uploads only index.html, js, css
 ```
 
 `upload_app.sh` installs an SSH key if needed, makes the file system writable (`/boot/sbin/rw`), replaces
-`/opt/redpitaya/www/apps/lock_in+pid_harmonic/` and copies the App. By hand: copy the folder
-`lock_in+pid_harmonic/` of the package (not the source folder) to `/opt/redpitaya/www/apps/` with the
+`/opt/redpitaya/www/apps/lock_in+pid_plus/` and copies the App. By hand: copy the folder
+`lock_in+pid_plus/` of the package (not the source folder) to `/opt/redpitaya/www/apps/` with the
 file system in read-write mode, keeping `fpga.sh` executable (755).
 
-After installing: open the App page, or stop + start it (`/bazaar?stop=`, `/bazaar?start=lock_in+pid_harmonic`)
+After installing: open the App page, or stop + start it (`/bazaar?stop=`, `/bazaar?start=lock_in+pid_plus`)
 if an older version was running. If `nginx.conf` changed, restart nginx
 (`systemctl restart redpitaya_nginx`). On Ecosystem 2.0 `reload_fpga` is not supported: restarting the App
 reloads the FPGA.
@@ -372,12 +372,12 @@ Notes for Ecosystem 2.0 (`testAgent.md`):
 
 ## Versioning and packages
 
-- Version: `lock_in+pid_harmonic/info/info.json` (`"version": "2.3.24-BUILD_NUMBER"`), `CHANGELOG.md`, `README.md`
+- Version: `lock_in+pid_plus/info/info.json` (`"version": "2.3.24-BUILD_NUMBER"`), `CHANGELOG.md`, `README.md`
   ("Current version"). Since v2.3.19 the build writes the version of `info.json` in `<title>` and in the page title
   of `target/…/index.html` (Makefile l. 101-102); the title in the source `index.html` may be older (2.3.22 now) and
   does not matter. Build number: `_build_number`.
   Revision: `REVISION` (default `devbuild`).
-- Package name: `lock_in+pid_harmonic-<VER>-<BUILD_NUMBER>-<REVISION>.{zip,tar.gz}` in `archive/`.
+- Package name: `lock_in+pid_plus-<VER>-<BUILD_NUMBER>-<REVISION>.{zip,tar.gz}` in `archive/`.
 - Branches: since 2026-10-15 `master` is the 2.3.x line (FPGA Vivado 2020.1, Ecosystem 2.0); the 0.3.x series
   (FPGA Vivado 2015.2, 0.9x / 1.0 ecosystems) stays in the tags `v0.3` .. `v0.3.11`. Tags `v2.3.11` .. `v2.3.24`.
   `devel2.0` is left as it was (up to its last commit) and is no longer used.

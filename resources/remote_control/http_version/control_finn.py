@@ -3,7 +3,7 @@
 """
 Library for remote control of Lock-in+PID App on RedPitaya
 
-Remote control of the "Harmonic Lock-in+PID" App (lock_in+pid_harmonic) over HTTP, through the
+Remote control of the "Harmonic Lock-in+PID" App (lock_in+pid_plus) over HTTP, through the
 endpoints /lock, /osc and /calib of the App (see nginx.conf and doc/Remote.md).
 
 Needs: requests, numpy (and matplotlib for plot_meas()).
@@ -110,29 +110,27 @@ TRIG_MODES = {0: 'auto', 1: 'normal', 2: 'single'}
 #%% Class for lock module
 
 reg_labels = {
-    'oscA_sw': {0: '0',   1: 'in1',   2: 'in2',   3: 'error',   4: 'ctrl_A',   5: 'ctrl_B',   6: 'Ramp A',   7: 'Ramp B',   8: 'pidA_in',   9: 'pidB_in',   10: 'PID A out',   11: 'PID B out',   12: 'sin_ref',   13: 'cos_ref',   14: 'cos_1f',   15: 'cos_2f',   16: 'cos_3f',   17: 'Xo',   18: 'Yo',   19: 'F1o',   20: 'F2o',   21: 'F3o',   22: 'signal_i',   23: 'out1',   24: 'out2'},
-    'oscB_sw': {0: '0',   1: 'in1',   2: 'in2',   3: 'error',   4: 'ctrl_A',   5: 'ctrl_B',   6: 'Ramp A',   7: 'Ramp B',   8: 'pidA_in',   9: 'pidB_in',   10: 'PID A out',   11: 'PID B out',   12: 'sin_ref',   13: 'cos_ref',   14: 'cos_1f',   15: 'cos_2f',   16: 'cos_3f',   17: 'Xo',   18: 'Yo',   19: 'F1o',   20: 'F2o',   21: 'F3o',   22: 'signal_i',   23: 'out1',   24: 'out2'},
-    'trig_sw': {0: 'None',   1: 'Pin',   2: 'Scan floor',   4: 'Scan ceil',   8: 'harmonic mod.',   16: '0 (Square mod.)',   32: 'Out of lock',   64: 'Jump trigger',   128: 'Lock control trig'},
-    'out1_sw': {0: '0',   1: 'in1',   2: 'in2',   3: 'in1-in2',   4: 'error',   5: 'cos_1f',   6: 'cos_2f',   7: 'cos_3f',   8: 'cos_ref',   9: 'sin_ref',   10: 'PID A out',   11: 'PID B out',   12: 'ctrl_A',   13: 'ctrl_B',   14: 'aux_A',   15: 'aux_B'},
-    'out2_sw': {0: '0',   1: 'in1',   2: 'in2',   3: 'in1-in2',   4: 'error',   5: 'cos_1f',   6: 'cos_2f',   7: 'cos_3f',   8: 'cos_ref',   9: 'sin_ref',   10: 'PID A out',   11: 'PID B out',   12: 'ctrl_A',   13: 'ctrl_B',   14: 'aux_A',   15: 'aux_B'},
-    'lock_trig_sw': {0: 'error',   1: 'Xo',   2: 'Yo',   3: 'F1o',   4: 'F2o',   5: 'F3o',   6: '0 (sqXo)',   7: '0 (sqYo)',   8: '0 (sqFo)',   9: 'signal_i',   10: 'Ramp A',   11: 'aux_A',   12: 'in1',   13: 'in2',   14: 'in1-in2',   15: 'PID A out'},
+    'oscA_sw': {0: '0',   1: 'in1',   2: 'in2',   3: 'error',   4: 'ctrl_A',   5: 'ctrl_B',   6: 'Ramp A',   7: 'Ramp B',   8: 'pidA_in',   9: 'pidB_in',   10: 'PID A out',   11: 'PID B out',   12: 'sin_ref',   13: 'cos_ref',   14: 'x_ref',   15: 'y_ref',   16: 'ext. ref (bin)',   17: 'Xo',   18: 'Yo',   19: 'PLL error',   20: 'PLL locked',   21: '0',   22: 'signal_i',   23: 'out1',   24: 'out2'},
+    'oscB_sw': {0: '0',   1: 'in1',   2: 'in2',   3: 'error',   4: 'ctrl_A',   5: 'ctrl_B',   6: 'Ramp A',   7: 'Ramp B',   8: 'pidA_in',   9: 'pidB_in',   10: 'PID A out',   11: 'PID B out',   12: 'sin_ref',   13: 'cos_ref',   14: 'x_ref',   15: 'y_ref',   16: 'ext. ref (bin)',   17: 'Xo',   18: 'Yo',   19: 'PLL error',   20: 'PLL locked',   21: '0',   22: 'signal_i',   23: 'out1',   24: 'out2'},
+    'trig_sw': {0: 'None',   1: 'Pin',   2: 'Scan floor',   4: 'Scan ceil',   8: 'ref. period',   16: '0 (Square mod.)',   32: 'Out of lock',   64: 'Jump trigger',   128: 'Lock control trig'},
+    'out1_sw': {0: '0',   1: 'in1',   2: 'in2',   3: 'in1-in2',   4: 'error',   5: 'x_ref',   6: 'y_ref',   7: 'ext. ref (bin)',   8: 'cos_ref',   9: 'sin_ref',   10: 'PID A out',   11: 'PID B out',   12: 'ctrl_A',   13: 'ctrl_B',   14: 'aux_A',   15: 'aux_B'},
+    'out2_sw': {0: '0',   1: 'in1',   2: 'in2',   3: 'in1-in2',   4: 'error',   5: 'x_ref',   6: 'y_ref',   7: 'ext. ref (bin)',   8: 'cos_ref',   9: 'sin_ref',   10: 'PID A out',   11: 'PID B out',   12: 'ctrl_A',   13: 'ctrl_B',   14: 'aux_A',   15: 'aux_B'},
+    'lock_trig_sw': {0: 'error',   1: 'Xo',   2: 'Yo',   3: '0 (F1o)',   4: '0 (F2o)',   5: '0 (F3o)',   6: '0 (sqXo)',   7: '0 (sqYo)',   8: '0 (sqFo)',   9: 'signal_i',   10: 'Ramp A',   11: 'aux_A',   12: 'in1',   13: 'in2',   14: 'in1-in2',   15: 'PID A out'},
     'rl_signal_sw': {0: 'in1',   1: 'in2',   2: 'in1-in2',   3: 'aux_A',   4: 'aux_B',   5: '0',   6: '0',   7: '0'},
-    'signal_sw': {0: 'in1',   1: 'in2',   2: 'in1-in2',   3: 'cos_ref',   4: 'sin_ref',   5: 'cos_1f',   6: 'aux_A',   7: 'Ramp A'},
+    'signal_sw': {0: 'in1',   1: 'in2',   2: 'in1-in2',   3: 'cos_ref',   4: 'sin_ref',   5: 'x_ref',   6: 'aux_A',   7: 'Ramp A'},
     'sg_amp0': {0: 'x1',   1: 'x2',   2: 'x4',   3: 'x8',   4: 'x16',   5: 'x32',   6: 'x64',   7: 'x128',   8: 'x256',   9: 'x512',   10: 'x1k',   11: 'x2k',   12: 'x4k',   13: 'x8k',   14: 'x16k',   15: 'x32k',   16: 'x64k',   17: 'x128k',   18: 'x256k',   19: 'x512k'},
-    'sg_amp1': {0: 'x1',   1: 'x2',   2: 'x4',   3: 'x8',   4: 'x16',   5: 'x32',   6: 'x64',   7: 'x128',   8: 'x256',   9: 'x512'},
-    'sg_amp2': {0: 'x1',   1: 'x2',   2: 'x4',   3: 'x8',   4: 'x16',   5: 'x32',   6: 'x64',   7: 'x128',   8: 'x256',   9: 'x512'},
-    'sg_amp3': {0: 'x1',   1: 'x2',   2: 'x4',   3: 'x8',   4: 'x16',   5: 'x32',   6: 'x64',   7: 'x128',   8: 'x256',   9: 'x512'},
-    'error_sw': {0: '0',   1: 'Xo',   2: 'Yo',   3: 'F1o',   4: 'F2o',   5: 'F3o',   6: 'in1',   7: 'in1-in2'},
-    'pidA_sw': {0: 'error',   1: 'Xo',   2: 'Yo',   3: 'F1o',   4: 'F2o',   5: 'F3o',   6: 'signal_i',   7: 'Ramp A',   8: 'in1-in2',   9: 'in1',   10: 'in2',   11: 'aux_A',   12: 'aux_B',   13: 'cos_ref',   14: 'sin_ref',   15: '0'},
+    'error_sw': {0: '0',   1: 'Xo',   2: 'Yo',   3: '0 (F1o)',   4: '0 (F2o)',   5: '0 (F3o)',   6: 'in1',   7: 'in1-in2'},
+    'pidA_sw': {0: 'error',   1: 'Xo',   2: 'Yo',   3: '0 (F1o)',   4: '0 (F2o)',   5: '0 (F3o)',   6: 'signal_i',   7: 'Ramp A',   8: 'in1-in2',   9: 'in1',   10: 'in2',   11: 'aux_A',   12: 'aux_B',   13: 'cos_ref',   14: 'sin_ref',   15: '0'},
     'pidA_PSR': {0: '/1', 1: '/8', 2: '/64', 3: '/1024', 4: '/4096'},
     'pidA_ISR': {0: '8 ns',   1: '64 ns',   2: '512 ns',   3: '8 us',   4: '65 us',   5: '524 us',   6: '8 ms',   7: '67 ms',   8: '537 ms',   9: '9 s'},
     'pidA_DSR': {0: '7.5 ns',   1: '60 ns',   2: '480 ns',   3: '7.68 us',   4: '61.44 us',   5: '491.5 us'},
     'pidA_SAT': {0: '±122uV',   1: '±244uV',   2: '±488uV',   3: '±977uV',   4: '±2mV',   5: '±4mV',   6: '±8mV',   7: '±16mV',   8: '±31mV',   9: '±62mV',   10: '±125mV',   11: '±250mV',   12: '±500mV',   13: '±1 V'},
-    'pidB_sw': {0: 'error',   1: 'Xo',   2: 'Yo',   3: 'F1o',   4: 'F2o',   5: 'F3o',   6: 'signal_i',   7: 'Ramp A',   8: 'in1-in2',   9: 'in1',   10: 'in2',   11: 'aux_A',   12: 'aux_B',   13: 'cos_ref',   14: 'sin_ref',   15: '0'},
+    'pidB_sw': {0: 'error',   1: 'Xo',   2: 'Yo',   3: '0 (F1o)',   4: '0 (F2o)',   5: '0 (F3o)',   6: 'signal_i',   7: 'Ramp A',   8: 'in1-in2',   9: 'in1',   10: 'in2',   11: 'aux_A',   12: 'aux_B',   13: 'cos_ref',   14: 'sin_ref',   15: '0'},
     'pidB_PSR': {0: '/1', 1: '/8', 2: '/64', 3: '/1024', 4: '/4096'},
     'pidB_ISR': {0: '8 ns',   1: '64 ns',   2: '512 ns',   3: '8 us',   4: '65 us',   5: '524 us',   6: '8 ms',   7: '67 ms',   8: '537 ms',   9: '9 s'},
     'pidB_DSR': {0: '7.5 ns',   1: '60 ns',   2: '480 ns',   3: '7.68 us',   4: '61.44 us',   5: '491.5 us'},
     'pidB_SAT': {0: '±122uV',   1: '±244uV',   2: '±488uV',   3: '±977uV',   4: '±2mV',   5: '±4mV',   6: '±8mV',   7: '±16mV',   8: '±31mV',   9: '±62mV',   10: '±125mV',   11: '±250mV',   12: '±500mV',   13: '±1 V'},
+    'ref_sw': {0: 'internal',   1: 'DIO0_P',   2: 'IN1',   3: 'IN2'},   # lock_in+pid_plus
     'stream_rate': {64: '1.95 MS/s',   128: '0.98 MS/s',   256: '488 kS/s',   512: '244 kS/s',   1024: '122 kS/s',   8192: '15 kS/s',   65536: '1.9 kS/s'}
 }
 
@@ -446,7 +444,7 @@ class Lock(_Registers):
     def __init__(self, url, reg=None, resolve=True):
         super().__init__(url, 'lock', reg=reg, labels=reg_labels, resolve=resolve)
 
-# l = Lock('http://rp-f00a3b.local/lock_in+pid_harmonic')
+# l = Lock('http://rp-f00a3b.local/lock_in+pid_plus')
 
 
 #
@@ -934,7 +932,7 @@ class Osc(_Registers):
         return new
 
 
-# osc = Osc('http://rp-f00a3b.local/lock_in+pid_harmonic')
+# osc = Osc('http://rp-f00a3b.local/lock_in+pid_plus')
 
 
 #
@@ -955,7 +953,7 @@ class Osc(_Registers):
 class RedPitayaApp():
     def __init__(self, url, name=None, resolve=True):
         """
-        url     : URL of the App (http://rp-XXXXXX.local/lock_in+pid_harmonic, as copied from the browser), or
+        url     : URL of the App (http://rp-XXXXXX.local/lock_in+pid_plus, as copied from the browser), or
                   a .npy file of save_params() (offline object: its name is not resolved, see resolve())
         name    : name of the object (default: host of the URL)
         resolve : v2.3.17: resolve the host name once here and send the requests to that IP (with the
@@ -1026,8 +1024,9 @@ class RedPitayaApp():
                 {rp}.plot_meas()                         : Fast plot of last acquisition
 
                 {rp}.set_signal() / set_gain()           : Lock-in input and gains
-                {rp}.set_freq() / set_freq_hz()          : Modulation frequency
-                {rp}.set_phase()                         : Phase of cos_1f..3f
+                {rp}.set_freq() / set_freq_hz()          : Reference frequency (32-bit DDS, lia_ftw)
+                {rp}.set_phase()                         : Phase of the local oscillators x_ref / y_ref
+                {rp}.set_reference() / get_pll()         : Reference source (internal / DIO0_P / IN1 / IN2), ADPLL state
                 {rp}.set_modulation_amplitud()           : Modulation added to OUT1/OUT2
                 {rp}.set_lpf()                           : Configure Low Pass Filters values
                 {rp}.get_lpf()                           : Show Low Pass Filters values in human readble format
@@ -1195,28 +1194,25 @@ class RedPitayaApp():
 
     # ---- Lock-in -----------------------------------------------------------------------------------
 
-    _lpf_lines = {'ref': 0, 'x': 0, 'y': 0, 'xy': 0, 'f0': 0, 'f1': 1, 'f2': 2, 'f3': 3}
+    # lock_in+pid_plus: only the X & Y line (the harmonics F1..F3 were removed)
+    _lpf_lines = {'ref': 0, 'x': 0, 'y': 0, 'xy': 0, 'f0': 0, 'all': 0}
 
     def _lpf_line_list(self, line):
         if isinstance(line, (list, tuple)):
             return sorted(set( jj for ll in line for jj in self._lpf_line_list(ll) ))
-        if isinstance(line, str):
-            if line.lower() == 'all':
-                return [0, 1, 2, 3]
-            if line.lower() in self._lpf_lines:
-                return [ self._lpf_lines[line.lower()] ]
-        elif isinstance(line, (int, np.integer)) and 0 <= line <= 3:
-            return [ int(line) ]
-        raise ValueError("line should be 'ref' (or 0: X and Y), 1, 2, 3 ('F1', 'F2', 'F3'), 'all' or a list of them")
+        if isinstance(line, str) and line.lower() in self._lpf_lines:
+            return [ 0 ]
+        if isinstance(line, (int, np.integer)) and int(line) == 0:
+            return [ 0 ]
+        raise ValueError("line should be 'ref' (or 0: X and Y); F1, F2, F3 do not exist in lock_in+pid_plus")
 
     def set_lpf(self, tau_exponent=14, order=2 , line='ref' ):
         """
-        Configure Lof Pass Filters
+        Configure the Low Pass Filters of X and Y
             tau_exponent : The characteristic time will be set to 2**tau_exponent * 8 ns. tau_exponent should be between 14 and 29
             order        : order of the filter. Could be 0 (OFF), 1 or 2
-            line         : which line of demodulation will be modified. 'ref' or 0 refers to X and Y lines. 1,2,3 refers to F1, F2, F3 lines.
-                           'all' sets the four lines; a list of lines is also accepted.
-        Register lpf_F<n> = order << 4 | (tau_exponent - 14)   (lock.v, LP_filter3.v)
+            line         : 'ref' (or 0): X and Y (the only line of lock_in+pid_plus)
+        Register lpf_F0 = order << 4 | (tau_exponent - 14)   (lock.v, LP_filter3.v)
         Returns the time constant in seconds.
         """
         tau_exponent = _to_int(tau_exponent)
@@ -1225,54 +1221,40 @@ class RedPitayaApp():
             raise ValueError(f'tau_exponent shold be between 14 and 29')
         if order>2 or order<0:
             raise ValueError(f'order should be between 0 (OFF) and 2')
-
-        val  = tau_exponent -14
-        val += 16*order
-
-        lines = self._lpf_line_list(line)
-        self.lock.set({ f'lpf_F{ll}' : val for ll in lines })
-
+        self._lpf_line_list(line)
+        self.lock.lpf_F0 = (tau_exponent - 14) + 16*order
         tau = TICK*2**tau_exponent
-        print(f'LPF {",".join("ref" if ll==0 else f"F{ll}" for ll in lines)} was set to 8 ns * 2**{tau_exponent} = {tau*1e6:.0f} us , order {order}')
+        print(f'LPF ref was set to 8 ns * 2**{tau_exponent} = {tau*1e6:.0f} us , order {order}')
         return tau
 
     @staticmethod
     def _lpf_decode(lpf):
-        """lpf_F<n> register -> (tau in seconds, order). [5:4] = 3 is order 1 (only filter A)."""
+        """lpf_F0 register -> (tau in seconds, order). [5:4] = 3 is order 1 (only filter A)."""
         val   = (lpf & 15) + 14
         order = {0: 0, 1: 1, 2: 2, 3: 1}[(lpf >> 4) & 3]
         return TICK*2**val, order
 
     def get_lpf(self,line=None):
         """
-        Shows Lof Pass Filters in Human readable format
-            line: which line of demodulation will be shown. 'ref' or 0 refers to X and Y lines. 1,2,3 refers to F1, F2, F3 lines.
-                  With line=None prints the four of them and returns a dict name -> (tau [s], order).
-                  With a line returns (tau [s], order).
+        Low Pass Filter of X and Y in human readable format: returns (tau [s], order).
+        With line=None it also prints it.
         """
-        regs = self.lock.get(['lpf_F0','lpf_F1','lpf_F2','lpf_F3'])
-        lpfs = [ regs[f'lpf_F{jj}'] for jj in range(4) ]
-
+        lpf = self.lock.lpf_F0
+        tau, order = self._lpf_decode(lpf)
         if line is None:
-            print('Values of Low Pass Filters in Human readable numbers (order 0 is OFF):')
-            rta = {}
-            for lpf,name in zip(lpfs, 'ref F1 F2 F3'.split()):
-                tau, order = self._lpf_decode(lpf)
-                val = (lpf & 15) + 14
-                print(f'{name:4s}: is set to 2**{val:<2d} * 8 ns = {tau} seg , order={order} ')
-                rta[name] = (tau, order)
-            return rta
-        else:
-            return self._lpf_decode( lpfs[ self._lpf_line_list(line)[0] ] )
+            print(f'ref : is set to 2**{(lpf & 15) + 14:<2d} * 8 ns = {tau} seg , order={order} ')
+        return tau, order
 
     def get_XY(self,units='V',F=False):
         """
         Get values of lock-in registers.
             units  :  'V' is Volts. Anything else is 'int' values.
-            F      : if False, returs X and Y . If True, returns X, Y, F1, F2, F3
-        X (in phase, from cos_ref) and Y (quadrature, from sin_ref) are read at the same instant
+            F      : not available in lock_in+pid_plus (no harmonics); must be False
+        X (in phase, from x_ref) and Y (quadrature, from y_ref) are read at the same instant
         (read_ctrl[0] freezes the copies).
         """
+        if F:
+            raise ValueError('F1, F2, F3 do not exist in lock_in+pid_plus')
         offset = 0
         gain   = 1.0/2**13/2**11
 
@@ -1285,7 +1267,7 @@ class RedPitayaApp():
         else:
             gain = 1.0/2**11
 
-        names = ['X_28','Y_28'] + (['F1_28','F2_28','F3_28'] if F else [])
+        names = ['X_28','Y_28']
 
         read_ctrl           = self.lock.read_ctrl
         self.lock.read_ctrl = read_ctrl | 1
@@ -1296,40 +1278,62 @@ class RedPitayaApp():
 
         return np.array([ (offset+vals[nn])*gain for nn in names ])
 
+    # lock_in+pid_plus: the reference is a 32-bit DDS, f = lia_ftw * 125 MHz / 2**32 (0.0291 Hz steps, up to 62.5 MHz)
+
     def get_freq(self):
         """
-        Returns the lock-in base modulation frequency in Hz
+        Returns the frequency of the reference (internal DDS, lia_ftw) in Hz
         """
-        return 1.0/(  (self.lock.gen_mod_hp+1)*2520*TICK  )
+        return self.lock.lia_ftw / 2**32 / TICK
 
     def get_period(self):
         """
-        Returns the lock-in base modulation period in sec
+        Returns the period of the reference (internal DDS) in sec (inf if the frequency is 0)
         """
-        return (self.lock.gen_mod_hp+1)*2520*TICK
+        f = self.get_freq()
+        return 1.0/f if f > 0 else float('inf')
 
     def set_freq(self, val ):
         """
-        Sets the frequency value by setting the 'val' value (in ints) to the lock.gen_mod_hp register.
-        Returns the frequency set in Hz
+        Sets the tuning word of the reference DDS (lia_ftw register, 32 bits).
+        Returns the frequency set in Hz.
 
-            val  : integer to assign to gen_mod_hp. Can be between 0 to 16383
-                   f = 125 MHz / (2520 * (val + 1)) : 49.603 kHz .. 3.03 Hz
+            val  : integer from 0 to 2**31 (f = val * 125 MHz / 2**32: 0 .. 62.5 MHz)
         """
         val = _to_int(val)
-        if val<0 or val>16383:
-            raise ValueError(f'val wrong value. Values should be from 0 to 16383. You tryed to set: {val}')
-        self.lock.gen_mod_hp = val
+        if val<0 or val>2**31:
+            raise ValueError(f'val wrong value. Values should be from 0 to 2**31. You tryed to set: {val}')
+        self.lock.lia_ftw = val
         return self.get_freq()
 
     def set_freq_hz(self, freq):
         """
-        Sets the modulation frequency closest to freq [Hz] (3.03 Hz .. 49.603 kHz).
-        Returns the frequency set in Hz.
+        Sets the frequency of the reference closest to freq [Hz] (0 .. 62.5 MHz, steps of 0.0291 Hz):
+        lia_ftw = round(freq * 2**32 / 125 MHz). Returns the frequency set in Hz.
         """
-        hp = int(round( 1.0/(freq*2520*TICK) )) - 1
-        return self.set_freq( min(16383, max(0, hp)) )
+        ftw = int(round( freq * 2**32 * TICK ))
+        return self.set_freq( min(2**31, max(0, ftw)) )
 
+    def set_reference(self, src='internal'):
+        """
+        Source of the reference of the demodulation (ref_sw): 0 'internal' (the DDS), 1 'DIO0_P' (trigger pin),
+        2 'IN1', 3 'IN2' (comparator with hysteresis ref_hyst). With an external one the ADPLL locks to its rising
+        edges and drives x_ref / y_ref. The output reference (mod_out1/2) is always the internal DDS.
+        Returns the label set.
+        """
+        val = self.lock.set('ref_sw', src)
+        return reg_labels['ref_sw'].get(val, val)
+
+    def get_pll(self):
+        """
+        State of the ADPLL: dict with locked, ref_lost, state ('MEAS','DIV','ALIGN','TRACK'), n_reacq,
+        f (measured frequency [Hz]), period (clk), err_deg (phase error of the last edge).
+        """
+        r  = self.lock.get(['pll_status','pll_ftw','pll_err','pll_period'])
+        st = r['pll_status']
+        return { 'locked': bool(st & 1), 'ref_lost': bool((st >> 1) & 1),
+                 'state': ['MEAS','DIV','ALIGN','TRACK'][(st >> 2) & 3], 'n_reacq': (st >> 4) & 7,
+                 'f': r['pll_ftw'] / 2**32 / TICK, 'period': r['pll_period'], 'err_deg': r['pll_err'] / 65536 * 360 }
 
     def set_modulation_amplitud(self,val,ch='out1'):
         """
@@ -1353,24 +1357,23 @@ class RedPitayaApp():
 
     def set_phase(self,val):
         """
-        Sets the phase value by setting the 'val' value (in ints) to the lock.gen_mod_phase register.
-        The value representa the de-phasing of cos_ref vs cos_1f (and also cos_2f and cos_3f).
+        Phase of the local oscillators x_ref / y_ref of the demodulation (lia_phase register).
         Returns the phase in degrees
 
-            val  : integer to assign to gen_mod_phase. Can be between 0 to 2519. 2520 represents 360°
+            val  : integer from 0 to 16383. 16384 represents 360 deg
         """
         val = _to_int(val)
-        if val<0 or val>2519:
-            raise ValueError(f'val wrong value. Values should be from 0 to 2519. You tryed to set: {val}')
+        if val<0 or val>16383:
+            raise ValueError(f'val wrong value. Values should be from 0 to 16383. You tryed to set: {val}')
 
-        self.lock.gen_mod_phase = val
+        self.lock.lia_phase = val
 
-        return float(val)/2520*360
+        return float(val)/16384*360
 
     def set_signal(self, sw):
         """
         Selects the input of the lock-in (signal_sw): 0 'in1', 1 'in2', 2 'in1-in2', 3 'cos_ref',
-        4 'sin_ref', 5 'cos_1f', 6 'aux_A', 7 'Ramp A' (number or label).
+        4 'sin_ref', 5 'x_ref', 6 'aux_A', 7 'Ramp A' (number or label).
         Returns the label set.
         """
         val = self.lock.set('signal_sw', sw)
@@ -1378,9 +1381,9 @@ class RedPitayaApp():
 
     def set_gain(self, line, amp):
         """
-        Gain of the demodulated outputs (sg_amp0..3): Xo, Yo = X, Y * 2**sg_amp0, Fno = Fn * 2**sg_ampn
-            line : 'ref' (or 0: Xo and Yo), 1, 2, 3 ('F1', 'F2', 'F3')
-            amp  : exponent (0..19 for ref, 0..9 for F1..F3) or label ('x1', 'x32', 'x1k', ...)
+        Gain of the demodulated outputs (sg_amp0): Xo, Yo = X, Y * 2**sg_amp0
+            line : 'ref' (or 0: Xo and Yo), the only line of lock_in+pid_plus
+            amp  : exponent (0..19) or label ('x1', 'x32', 'x1k', ...)
         Returns the gain factor.
         """
         ll  = self._lpf_line_list(line)[0]
@@ -1403,7 +1406,7 @@ class RedPitayaApp():
                 PSR=None, ISR=None, DSR=None, SAT=None, ctrl=None):
         """
         Configures PID A or PID B. Only the arguments given are written.
-            sw   : input (number or label: 'error','Xo','Yo','F1o','F2o','F3o','signal_i','Ramp A','in1-in2',
+            sw   : input (number or label: 'error','Xo','Yo','signal_i','Ramp A','in1-in2',
                    'in1','in2','aux_A','aux_B','cos_ref','sin_ref','0')
             sp   : set point (counts, -8192..8191; 8192 = 1 V)
             kp, ki, kd : gains (-8192..8191). kp is divided by PSR, the integrator time is
@@ -1534,7 +1537,7 @@ class RedPitayaApp():
                          0 .. 2**32-1 = 34.4 s with the FPGA of v2.3.15)
             level      : level in counts (-8192..8191) or level_V in Volts (8192 counts = 1 V)
             signal     : signal of the level trigger (lock_trig_sw, number or label: 'error','Xo',
-                         'Yo','F1o','F2o','F3o','signal_i','Ramp A','aux_A','in1','in2','in1-in2','PID A out')
+                         'Yo','signal_i','Ramp A','aux_A','in1','in2','in1-in2','PID A out')
             rise       : level crossing upwards (True) or downwards (False)
             final      : enables while LOCKED, e.g. ('pidA',) or ('pidA','pidB') or 'pidA,pidB'
             manual     : enables while not locked; None keeps the current ones (usually ('ramp',))
@@ -1674,7 +1677,7 @@ class RedPitayaApp():
 
 
 
-# rp = RedPitayaApp('http://rp-f00a3b.local/lock_in+pid_harmonic/?type=run')
+# rp = RedPitayaApp('http://rp-f00a3b.local/lock_in+pid_plus/?type=run')
 
 
 # rp.save_params('med00.npy')
@@ -1718,9 +1721,9 @@ class RedPitayaApp():
 """
 import bs4
 
-# h    = bs4.BeautifulSoup( requests.get('http://rp-f00a3b.local/lock_in+pid_harmonic/').text , "lxml")
+# h    = bs4.BeautifulSoup( requests.get('http://rp-f00a3b.local/lock_in+pid_plus/').text , "lxml")
 
-h    = bs4.BeautifulSoup( requests.get('http://192.168.1.117/lock_in+pid_harmonic/').text , "lxml")
+h    = bs4.BeautifulSoup( requests.get('http://192.168.1.117/lock_in+pid_plus/').text , "lxml")
 
 
 

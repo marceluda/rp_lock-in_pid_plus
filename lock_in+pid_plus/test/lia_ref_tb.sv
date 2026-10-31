@@ -1,0 +1,246 @@
+`timescale 1ns / 1ps
+// lock_in+pid_plus v0.9.0: testbench of the DDS reference of the lock-in (lock/lia_ref.v) inside lock.v.
+// Run with test/lia_ref_sim.sh (Vivado 2020.1 xsim). Prints "TB RESULT: PASS" or "TB RESULT: FAIL".
+//
+//  1. Registers: reset values of the new registers (0x18C..0x1CC), holes of the removed registers
+//     (sg_amp1..3, lpf_F1..3, gen_mod_*, cos_1f..3f, F1..F3: read 0), write/read back.
+//  2. Internal reference (ref_sw = 0, default 49.603 kHz): period of cos_ref measured on the bus = 2^32/ftw;
+//     x_ref = cos_ref and y_ref = sin_ref; amplitude 4095; signal_i = cos_ref -> X = 4095^2/2, Y ~ 0 (as
+//     lock_in+pid_harmonic with its tables of amplitude 4094); out1 = cos_ref with mod_out1 = 8191.
+//  3. lia_phase = 4096 (90 deg): X ~ 0, |Y| = 4095^2/2.
+//  4. External reference IN1 (ref_sw = 2): sine of 100 kHz on in1 -> ADPLL locked (status 13), pll_ftw,
+//     X ~ A*4095/2 and Y ~ 0 with signal_i = in1 (phase reported).
+//  5. External reference DIO0_P (ref_sw = 1): square of 20 kHz on external_trigger -> locked, pll_ftw.
+//  6. Ext Trig bit 3 (reference period, was harmonic mod.): scope trigger pulses with the period of the
+//     local oscillator.
+
+module lia_ref_tb;
+
+    reg clk = 1'b0, rst = 1'b1;
+    always #4 clk = ~clk;              // 125 MHz
+
+    reg  signed [14-1:0] in1 = 14'sd0, in2 = 14'sd0;
+    reg                  ext_trig = 1'b0;
+    wire signed [14-1:0] out1, out2, osc1, osc2;
+    wire                 trigger;
+    wire [24-1:0]        pwm_a, pwm_b, pwm_c, pwm_d;
+    wire [32-1:0]        osc_ctrl_w;
+
+    reg  [32-1:0] sys_addr = 32'd0, sys_wdata = 32'd0;
+    reg           sys_wen = 1'b0, sys_ren = 1'b0;
+    wire [32-1:0] sys_rdata;
+    wire          sys_err, sys_ack;
+
+    lock dut (
+        .clk(clk), .rst(rst), .in1(in1), .in2(in2), .external_trigger(ext_trig),
+        .out1(out1), .out2(out2), .osc1(osc1), .osc2(osc2), .trigger(trigger),
+        .digital_modulation(), .ramp_direction_out(),
+        .pwm_cfg_a(pwm_a), .pwm_cfg_b(pwm_b), .pwm_cfg_c(pwm_c), .pwm_cfg_d(pwm_d),
+        .osc_ctrl_w(osc_ctrl_w),
+        .sys_addr(sys_addr), .sys_wdata(sys_wdata), .sys_sel(4'hf), .sys_wen(sys_wen), .sys_ren(sys_ren),
+        .sys_rdata(sys_rdata), .sys_err(sys_err), .sys_ack(sys_ack)
+    );
+
+    integer errors = 0;
+
+    task wr(input [20-1:0] a, input [32-1:0] d);
+        begin
+            @(posedge clk); sys_addr <= {12'h406, a}; sys_wdata <= d; sys_wen <= 1'b1;
+            @(posedge clk); sys_wen <= 1'b0;
+            @(posedge clk);
+        end
+    endtask
+
+    task rd(input [20-1:0] a, output [32-1:0] d);
+        begin
+            @(posedge clk); sys_addr <= {12'h406, a}; sys_ren <= 1'b1;
+            @(posedge clk);
+            @(posedge clk); sys_ren <= 1'b0;
+            #1 d = sys_rdata;
+            @(posedge clk);
+        end
+    endtask
+
+    task check(input [255:0] what, input ok);
+        begin
+            if (ok) $display("  ok   %0s", what);
+            else begin $display("  FAIL %0s", what); errors = errors + 1; end
+        end
+    endtask
+
+    task expect_rd(input [20-1:0] a, input [32-1:0] exp, input [255:0] what);
+        reg [32-1:0] d;
+        begin
+            rd(a, d);
+            if (d !== exp) begin
+                $display("  FAIL %0s: 0x%05h read 0x%08h, expected 0x%08h", what, a, d, exp);
+                errors = errors + 1;
+            end else $display("  ok   %0s: 0x%05h = 0x%08h", what, a, d);
+        end
+    endtask
+
+    task waitclk(input integer n);
+        integer k;
+        begin for (k = 0; k < n; k = k + 1) @(posedge clk); end
+    endtask
+
+    // signed 28-bit X/Y read
+    function integer s28(input [32-1:0] d);
+        s28 = $signed(d);
+    endfunction
+
+    // ---- stimulus of in1 (sine) and of the pin (square) --------------------------------------------
+    real    f_in1 = 0.0, a_in1 = 4000.0, t_ns = 0.0;
+    real    f_pin = 0.0;
+    always @(posedge clk) begin
+        t_ns = $realtime;
+        if (f_in1 > 0.0) in1 <= $rtoi(a_in1 * $sin(2.0 * 3.14159265358979 * f_in1 * t_ns * 1e-9) + (a_in1 > 0 ? 0.0 : 0.0));
+        else             in1 <= 14'sd0;
+        if (f_pin > 0.0) ext_trig <= ($sin(2.0 * 3.14159265358979 * f_pin * t_ns * 1e-9) >= 0.0);
+        else             ext_trig <= 1'b0;
+    end
+
+    // ---- monitors over a window -----------------------------------------------------------------------
+    integer max_cos, min_cos, max_out1, diff_xc, diff_ys, ncross, last_cross, period_sum, nper;
+    reg     mon = 1'b0;
+    reg signed [14-1:0] cos_q = 0;
+    always @(posedge clk) if (mon) begin
+        if (dut.cos_ref > max_cos) max_cos = dut.cos_ref;
+        if (dut.cos_ref < min_cos) min_cos = dut.cos_ref;
+        if (out1 > max_out1) max_out1 = out1;
+        if (dut.x_ref !== dut.cos_ref) diff_xc = diff_xc + 1;
+        if (dut.y_ref !== dut.sin_ref) diff_ys = diff_ys + 1;
+        cos_q <= dut.cos_ref;
+        // rising zero crossings of cos_ref
+        if (cos_q < 0 && dut.cos_ref >= 0) begin
+            if (ncross > 0) begin period_sum = period_sum + (($time/8) - last_cross); nper = nper + 1; end
+            last_cross = $time/8; ncross = ncross + 1;
+        end
+    end
+    task mon_start;
+        begin
+            max_cos = -99999; min_cos = 99999; max_out1 = -99999; diff_xc = 0; diff_ys = 0;
+            ncross = 0; period_sum = 0; nper = 0; last_cross = 0; mon = 1'b1;
+        end
+    endtask
+
+    integer ntrig, last_trig, trig_per;
+    reg trig_q = 1'b0;   // trigger_input holds the tick 7 clocks: rising edges
+    always @(posedge clk) trig_q <= trigger;
+    always @(posedge clk) if (trigger & ~trig_q) begin
+        if (ntrig > 0) trig_per = ($time/8) - last_trig;
+        last_trig = $time/8; ntrig = ntrig + 1;
+    end
+
+    reg [32-1:0] d, st, ftw;
+    integer X, Y;
+    real ph, fexp, fm;
+
+    initial begin
+        ntrig = 0; trig_per = 0;
+        waitclk(10); rst = 1'b0; waitclk(10);
+
+        $display("== 1. registers");
+        expect_rd(20'h0018C, 32'd1704352, "lia_ftw reset (49.603 kHz)");
+        expect_rd(20'h00190, 32'd0,       "lia_phase reset");
+        expect_rd(20'h00194, 32'd0,       "ref_sw reset");
+        expect_rd(20'h00198, 32'd64,      "ref_hyst reset");
+        expect_rd(20'h001A0, 32'd3,       "pll_kp_sh reset");
+        expect_rd(20'h001A4, 32'd8,       "pll_ki_sh reset");
+        expect_rd(20'h001A8, 32'hFFFFC000,"pll_phase_off reset (-16384, sign extended)");
+        expect_rd(20'h001AC, 32'd152,     "pll_lat_comp reset");
+        expect_rd(20'h001B0, 32'd1024,    "pll_lock_thr reset");
+        expect_rd(20'h001B4, 32'd32,      "pll_blank reset");
+        expect_rd(20'h00058, 32'd0, "hole sg_amp1");
+        expect_rd(20'h00070, 32'd0, "hole lpf_F3");
+        expect_rd(20'h00090, 32'd0, "hole gen_mod_phase");
+        expect_rd(20'h00094, 32'd0, "hole gen_mod_hp");
+        expect_rd(20'h000C8, 32'd0, "hole cos_1f");
+        expect_rd(20'h000FC, 32'd0, "hole F3_28");
+        expect_rd(20'h00064, 32'd32, "lpf_F0 unchanged address");
+        expect_rd(20'h00188, 32'd0,  "stream_cmd unchanged address");
+        wr(20'h00190, 32'd12345); expect_rd(20'h00190, 32'd12345, "lia_phase write/read");
+        wr(20'h00190, 32'd0);
+        wr(20'h001A8, 32'h0000_8000); expect_rd(20'h001A8, 32'hFFFF8000, "pll_phase_off -32768");
+        wr(20'h001A8, 32'hFFFF_C000);
+
+        $display("== 2. internal reference, default ftw");
+        wr(20'h0004C, 32'd3);          // signal_sw = cos_ref
+        wr(20'h00088, 32'd8191);       // mod_out1 = 8191
+        waitclk(300);
+        mon_start; waitclk(20000); mon = 1'b0;
+        $display("  cos_ref max %0d min %0d, out1 max %0d, period %0.3f clk (2^32/ftw = %0.3f)",
+                 max_cos, min_cos, max_out1, (nper>0) ? 1.0*period_sum/nper : 0.0, 4294967296.0/1704352.0);
+        check("cos_ref amplitude 4095", max_cos == 4095 && min_cos <= -4094);
+        check("x_ref == cos_ref, y_ref == sin_ref (lia_phase 0, internal)", diff_xc == 0 && diff_ys == 0);
+        check("out1 = cos_ref (mod_out1 8191)", max_out1 >= 4093 && max_out1 <= 4095);
+        check("period = 2^32/ftw", nper > 3 && (1.0*period_sum/nper) > 2519.0 && (1.0*period_sum/nper) < 2521.0);
+        waitclk(200000);   // LPF 131 us, order 2
+        rd(20'h000EC, d); X = s28(d); rd(20'h000F0, d); Y = s28(d);
+        $display("  X = %0d  Y = %0d  (4095^2/2 = %0d)", X, Y, 4095*4095/2);
+        check("X = 4095^2/2 +- 1 %", X > 0.99*8384512 && X < 1.01*8384512);
+        check("|Y| < 1 % of X", Y < 0.01*X && Y > -0.01*X);
+        $display("  ref period trigger: Ext Trig bit 3");
+        wr(20'h0000C, 32'd8);  ntrig = 0; waitclk(12000);
+        $display("  trigger pulses %0d, last period %0d clk", ntrig, trig_per);
+        check("Ext Trig 'reference period' = 2520 clk", ntrig >= 3 && trig_per == 2520);
+        wr(20'h0000C, 32'd0);
+
+        $display("== 3. lia_phase = 4096 (90 deg)");
+        wr(20'h00190, 32'd4096);
+        waitclk(200000);
+        rd(20'h000EC, d); X = s28(d); rd(20'h000F0, d); Y = s28(d);
+        $display("  X = %0d  Y = %0d", X, Y);
+        check("X ~ 0, |Y| = 4095^2/2", (X < 0.01*8384512 && X > -0.01*8384512) &&
+                                       ((Y > 0.99*8384512 && Y < 1.01*8384512) || (Y < -0.99*8384512 && Y > -1.01*8384512)));
+        wr(20'h00190, 32'd0);
+
+        $display("== 4. external reference IN1, sine 100 kHz, amplitude 4000");
+        f_in1 = 100000.0;
+        wr(20'h0004C, 32'd0);          // signal_sw = in1
+        wr(20'h00194, 32'd2);          // ref_sw = IN1
+        waitclk(150000);               // 1.2 ms: 120 periods (lock in ~82)
+        rd(20'h001B8, st); rd(20'h001BC, ftw);
+        fexp = 100000.0 * 4294967296.0 / 125e6; fm = ftw * 125e6 / 4294967296.0;
+        $display("  pll_status %0d, pll_ftw %0d (expected %0.1f), f %0.3f Hz", st, ftw, fexp, fm);
+        check("ADPLL locked (status 13: TRACK, locked)", st == 13);
+        check("pll_ftw within 100 ppm", ftw > fexp*(1-1e-4) && ftw < fexp*(1+1e-4));
+        rd(20'h001C4, d); $display("  pll_period %0d clk", d);
+        check("pll_period 1250 clk", d >= 1249 && d <= 1251);
+        waitclk(200000);
+        rd(20'h000EC, d); X = s28(d); rd(20'h000F0, d); Y = s28(d);
+        ph = $atan2(1.0*Y, 1.0*X) * 180.0 / 3.14159265358979;
+        $display("  X = %0d  Y = %0d  (A*4095/2 = %0d), phase %0.2f deg", X, Y, 4000*4095/2, ph);
+        check("X = A*4095/2 +- 2 %", X > 0.98*8190000 && X < 1.02*8190000);
+        check("|phase| < 1.5 deg (lat_comp 152)", ph < 1.5 && ph > -1.5);
+        rd(20'h001C0, d); $display("  pll_err %0d (1/65536 cycle)", $signed(d));
+
+        $display("== 5. external reference DIO0_P, square 20 kHz");
+        f_in1 = 0.0;
+        f_pin = 20000.0;
+        wr(20'h00194, 32'd1);          // ref_sw = DIO0_P
+        waitclk(700000);               // 5.6 ms: 112 periods
+        rd(20'h001B8, st); rd(20'h001BC, ftw);
+        fexp = 20000.0 * 4294967296.0 / 125e6; fm = ftw * 125e6 / 4294967296.0;
+        $display("  pll_status %0d, pll_ftw %0d (expected %0.1f), f %0.3f Hz", st, ftw, fexp, fm);
+        check("ADPLL locked on the pin (status 13)", st == 13);
+        check("pll_ftw within 100 ppm", ftw > fexp*(1-1e-4) && ftw < fexp*(1+1e-4));
+        $display("  Ext Trig 'reference period' with the external reference");
+        wr(20'h0000C, 32'd8);  ntrig = 0; waitclk(20000);
+        $display("  trigger pulses %0d, last period %0d clk", ntrig, trig_per);
+        check("Ext Trig period = 6250 clk (+-2)", ntrig >= 2 && trig_per >= 6248 && trig_per <= 6252);
+        wr(20'h0000C, 32'd0);
+
+        $display("== 6. back to internal, pll_reset");
+        f_pin = 0.0;
+        wr(20'h00194, 32'd0); wr(20'h0019C, 32'd1); waitclk(10);
+        rd(20'h001BC, ftw); $display("  pll_ftw after reset %0d", ftw);
+        check("pll_reset clears the ADPLL (ftw 0)", ftw == 0);
+        wr(20'h0019C, 32'd0);
+
+        if (errors == 0) $display("TB RESULT: PASS");
+        else             $display("TB RESULT: FAIL (%0d errors)", errors);
+        $finish;
+    end
+
+endmodule

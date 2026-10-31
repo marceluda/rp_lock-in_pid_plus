@@ -1,4 +1,32 @@
-# Red Pitaya Lock-in+PID Application with HARMONIC modulation
+# Red Pitaya Lock-in+PID plus (`lock_in+pid_plus`)
+
+Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
+[`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
+this repository). Current version: **0.9.0** (built and simulated; not tested on a board yet).
+
+What changes with respect to `lock_in+pid_harmonic`:
+
+- **Reference by frequency (32-bit DDS).** The modulation generator configured by period (table of 2520 values,
+  `gen_mod_h.v`) is replaced by the DDS of `pruebas/DDS` (`nco32.v` + `DDS_mem.v`): f = ftw·125 MHz/2^32, steps of
+  0.0291 Hz, 0 … 62.5 MHz. The page takes the frequency in Hz (also `49.6 kHz`, `1 MHz`, `100 mHz`) and shows the
+  real one (`f real`, ftw and period).
+- **Three oscillators** (`fpga/prj/v0.94/rtl/lock/lia_ref.v`): (a) the output reference, `cos_ref` / `sin_ref`, added
+  to out1 / out2 with *Modulation* (`mod_out1` / `mod_out2`, as before); (b) the local oscillator in phase `x_ref`
+  (demodulation of X) and (c) in quadrature `y_ref` (Y), with a demodulation phase `lia_phase` (new).
+- **External reference.** *Reference*: internal (the DDS), the DIO0_P pin (external trigger), IN1 or IN2 (comparator
+  with hysteresis). With an external one the ADPLL of `pruebas/DDS` (`adpll*.v`) locks to its rising edges and
+  generates `x_ref` / `y_ref`; the page shows its state (LOCKED / NO REF / MEAS…, measured frequency, phase error).
+  The output reference stays on the internal DDS.
+- **Removed:** the harmonic demodulations F1, F2, F3 (`cos_1f/2f/3f`, their filters and gains).
+- Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
+  streaming, remote control (the addresses of the registers that remain are the same).
+
+Registers, design decisions and tests: [CHANGELOG](CHANGELOG.md) (v0.9.0) and [doc/FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus).
+The rest of this README is the one of `lock_in+pid_harmonic` (the App this one comes from).
+
+---
+
+# (Base App) Red Pitaya Lock-in+PID Application with HARMONIC modulation
 
 This started being a striped version of [lock-in+PID](https://github.com/marceluda/rp_lock-in_pid) project. Now it incorporated some new features that make it another App.
 
@@ -30,11 +58,11 @@ Since 2026-10-15 the branch `master` holds the 2.x series; the 0.3.x series (FPG
 - v2.3.13: the lock control runs entirely in the FPGA. `lock_control` (0x18) is command + configuration
   and is never rewritten; the read-only `lock_status` (0x1C, replaces `lock_feedback`) gives armed /
   locked / effective enables / lock count. A lock can be closed from Python writing only registers
-  (`py/lock_from_registers.py`). See [lock_in+pid_harmonic/doc/lock_control.md](lock_in+pid_harmonic/doc/lock_control.md).
+  (`py/lock_from_registers.py`). See [lock_in+pid_plus/doc/lock_control.md](lock_in+pid_plus/doc/lock_control.md).
 - v2.3.14: **Capture Lock** (each lock request from the page captures the closing of the loop in the scope,
   triggered by the lock event, and freezes it until Auto / Single) and **Fire on click** (a click with
   *Choose from graph* sets the value and fires Trigger Lock). See
-  [lock_in+pid_harmonic/doc/lock_capture.md](lock_in+pid_harmonic/doc/lock_capture.md).
+  [lock_in+pid_plus/doc/lock_capture.md](lock_in+pid_plus/doc/lock_capture.md).
 - v2.3.15: **HTTP remote control on Ecosystem 2.0** (`/osc` acquisitions with the new `TrgUnlock` register;
   `control_finn.py` with PID, ramp, lock-in and lock helpers), lock time trigger of 32 bits (up to 34.36 s),
   register ranges matching the FPGA.
@@ -50,7 +78,7 @@ Since 2026-10-15 the branch `master` holds the 2.x series; the 0.3.x series (FPG
 - v2.3.19: FPGA timing almost closed (WNS −8.954 → −1.099 ns) with pipeline registers in the lock-in, PIDs,
   generator and outputs: the lock-in outputs come 16 ns later, the PID outputs and the DAC outputs 8 ns later each
   (LOCK MODE loop +32 ns); same behaviour otherwise. See
-  [lock_in+pid_harmonic/doc/lock_latency.md](lock_in+pid_harmonic/doc/lock_latency.md).
+  [lock_in+pid_plus/doc/lock_latency.md](lock_in+pid_plus/doc/lock_latency.md).
 - v2.3.20: the references reach the lock-in 1 clock later (compensation of the output register of v2.3.19):
   the phase measured through DAC → system → ADC is again the one of v2.3.18 (WNS −0.888 ns).
 - v2.3.21: **Reset zoom** sets the scope to one period of the ramp (Ext Trig = Scan floor / Scan ceil), one period
@@ -143,10 +171,10 @@ https://marceluda.github.io/rp_lock-in_pid/
 ## Installation
 
 If you have a RP board you can install the **Lock-in+PID** application
-by copying the `lock_in+pid_harmonic` folder (that comes with this tar/zip file) to the
+by copying the `lock_in+pid_plus` folder (that comes with this tar/zip file) to the
 `/opt/redpitaya/www/apps` folder (inside the RP).
 
-The packages are built in `archive/` (`lock_in+pid_harmonic-<version>-<build>-devbuild.{zip,tar.gz}`).
+The packages are built in `archive/` (`lock_in+pid_plus-<version>-<build>-devbuild.{zip,tar.gz}`).
 UnZip / UnTar the package and execute from terminal:
 
 ```bash
@@ -154,8 +182,8 @@ UnZip / UnTar the package and execute from terminal:
 ```
 
 Replace `rp-XXXXXX.local` by your RP localname or IP address. Also, you can use your own SSH client and
-upload the `lock_in+pid_harmonic` folder to the RedPitaya folder `/opt/redpitaya/www/apps` (file system in
-read-write mode, `fpga.sh` executable). Then open `http://rp-XXXXXX.local/lock_in+pid_harmonic/`.
+upload the `lock_in+pid_plus` folder to the RedPitaya folder `/opt/redpitaya/www/apps` (file system in
+read-write mode, `fpga.sh` executable). Then open `http://rp-XXXXXX.local/lock_in+pid_plus/`.
 
 For more information about installing procedure, refer to:
 https://marceluda.github.io/rp_lock-in_pid/TheApp/install/ and [doc/Devel.md](doc/Devel.md#installing-on-the-board).
@@ -181,13 +209,13 @@ LANG=C make          # controller, c/ tools, FPGA (if changed) and packages in a
 Parts (from the root folder):
 
 ```bash
-make -C lock_in+pid_harmonic app        # C controller + c/ tools (cross compiled)
-make -C lock_in+pid_harmonic c_tools    # only the c/ tools (lock, osc, streaming)
-make -C lock_in+pid_harmonic fpga       # FPGA with Vivado 2020.1 (red_pitaya.bit, fpga.bit.bin)
-make clean                              # clean all (also: clean_app, clean_fpga in lock_in+pid_harmonic)
+make -C lock_in+pid_plus app        # C controller + c/ tools (cross compiled)
+make -C lock_in+pid_plus c_tools    # only the c/ tools (lock, osc, streaming)
+make -C lock_in+pid_plus fpga       # FPGA with Vivado 2020.1 (red_pitaya.bit, fpga.bit.bin)
+make clean                              # clean all (also: clean_app, clean_fpga in lock_in+pid_plus)
 ```
 
-The FPGA can also be built from `lock_in+pid_harmonic/fpga` (`make`, `make project`, `make clean`); its
+The FPGA can also be built from `lock_in+pid_plus/fpga` (`make`, `make project`, `make clean`); its
 Makefile loads Vivado 2020.1 by itself. Requirements, all the targets, tests and details:
 [doc/Devel.md](doc/Devel.md).
 

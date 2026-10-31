@@ -1,6 +1,6 @@
 # The App: instruments and specifications
 
-`lock_in+pid_harmonic` ("Harmonic Lock-in+PID") **v2.3.24** for the Red Pitaya STEMlab 125-14,
+`lock_in+pid_plus` ("Harmonic Lock-in+PID") **v2.3.24** for the Red Pitaya STEMlab 125-14,
 Ecosystem 2.0 (tested on RedPitaya_OS 2.04-35). Branch `master`.
 
 This page describes what the App contains and its technical data. How to use it from the web page is in
@@ -57,7 +57,7 @@ ctrl_B = PID B out + Ramp B (+ jump B)     → usually sent to OUT2
 | Ecosystem | 2.0 (RedPitaya_OS 2.04-35 tested); FPGA loaded by `fpga.sh` with `fpgautil` | `fpga.sh`, test reports |
 | FPGA clock | 125 MHz (8 ns) | `src/fpga.c` l. 50, top |
 | ADC / DAC | 14 bit, 125 MS/s; signals are 14-bit signed, 8192 counts = 1 V | `lock.v`, `index.html` |
-| FPGA timing | almost closes since v2.3.19 (WNS −1.099 ns, v2.3.20 −0.888 ns; the image of v2.3.23, with the new `lock_ctrl.v`, **a confirmar**; was −8.954 ns: pipeline registers in the lock-in, PIDs, generator and outputs, [`lock_latency.md`](../lock_in+pid_harmonic/doc/lock_latency.md)); works in practice. Bus reads of the lock module are exact since v2.3.17 ([FPGA.md](FPGA.md#lock-module-0x40600000)) | CHANGELOG v2.3.10, v2.3.17, `devAgent.md` |
+| FPGA timing | almost closes since v2.3.19 (WNS −1.099 ns, v2.3.20 −0.888 ns; the image of v2.3.23, with the new `lock_ctrl.v`, **a confirmar**; was −8.954 ns: pipeline registers in the lock-in, PIDs, generator and outputs, [`lock_latency.md`](../lock_in+pid_plus/doc/lock_latency.md)); works in practice. Bus reads of the lock module are exact since v2.3.17 ([FPGA.md](FPGA.md#lock-module-0x40600000)) | CHANGELOG v2.3.10, v2.3.17, `devAgent.md` |
 
 ## Oscilloscope
 
@@ -125,7 +125,7 @@ signal_i ─┬─ × cos_ref ─ LPF(F0) ─ X_28 ─ ×2^sg_amp0 ─ sat ─ X
 | Scale | with gain ×1 the outputs read the **amplitude** (in counts) of the component of the input in phase with each reference: an input `A·cos_ref/4094` gives `Xo ≈ A`, `Yo ≈ 0`; an input in phase with `sin_ref` gives `Yo ≈ A` (φ = +90°). Times 2^`sg_amp`. Derived from the RTL (reference ±4094 ≈ 2^12, products shifted 21 bits) and consistent with the loopback test OUT1 → IN1: `cos_ref` → X = 461 mV, φ = 1.6°; `sin_ref` → Y = R = 461 mV, φ = 91.6° (`reportes/lock-in_pid_h.md`) |
 | Gains | `sg_amp0` ×1 .. ×512k (UI; register up to 2^31); `sg_amp1..3` ×1 .. ×512 (UI; register up to 2^15) |
 | Low-pass filters | 4 independent: X&Y share `lpf_F0`, then F1, F2, F3. Order 0 (off), 1 or 2 (cascade of identical 1st-order stages) |
-| Latency | v2.3.19: outputs 2 clocks (16 ns) later than in v2.3.18, the generator 1 clock later, the PID outputs and `out1`/`out2` 1 clock each ([`lock_latency.md`](../lock_in+pid_harmonic/doc/lock_latency.md)) |
+| Latency | v2.3.19: outputs 2 clocks (16 ns) later than in v2.3.18, the generator 1 clock later, the PID outputs and `out1`/`out2` 1 clock each ([`lock_latency.md`](../lock_in+pid_plus/doc/lock_latency.md)) |
 | Time constants | τ = 8 ns · 2^(14+n), n = 0..15 |
 | R and φ | computed in the web page from X and Y: R = √(X² + Y²), φ = atan2(Y, X) |
 | Registers with more resolution | `X_28`, `Y_28`, `F1_28`..`F3_28` (28 bit, before the gain): `X_28 ≈ A·cos φ · 2^11` |
@@ -192,7 +192,7 @@ Example (test configuration `lock_mode`): PID A, kp = −250 with /1024 → −0
 ## Lock control (auto-lock)
 
 The lock sequence runs in the FPGA (`lock/lock_ctrl.v`, since v2.3.13). Full design:
-[`lock_control.md`](../lock_in+pid_harmonic/doc/lock_control.md).
+[`lock_control.md`](../lock_in+pid_plus/doc/lock_control.md).
 
 | Item | Value |
 |---|---|
@@ -201,9 +201,9 @@ The lock sequence runs in the FPGA (`lock/lock_ctrl.v`, since v2.3.13). Full des
 | In LOCKED | they follow the "config" enables (usually: ramp off, PID A on) |
 | Requests | Lock Now (immediate), Trigger Lock (arm, lock on the trigger) |
 | Triggers | **Time**: `lock_trig_time` ticks (8 ns) after the scan floor, 0..2³²−1 (up to 34.36 s; 32-bit counter since v2.3.15, it was 17.18 s; since v2.3.23 the counter saturates and the time trigger only fires after a floor of a running ramp, [FPGA.md](FPGA.md#lock-control-auto-lock)); **Level**: a signal crosses `lock_trig_val` upwards or downwards; **Level+time**: level crossing after the time |
-| Latency | the change happens in the same clock tick as the trigger (8 ns); since v2.3.19 a lock-in output used as signal for trigger is itself 16 ns later than before ([`lock_latency.md`](../lock_in+pid_harmonic/doc/lock_latency.md)) |
+| Latency | the change happens in the same clock tick as the trigger (8 ns); since v2.3.19 a lock-in output used as signal for trigger is itself 16 ns later than before ([`lock_latency.md`](../lock_in+pid_plus/doc/lock_latency.md)) |
 | Status | `lock_status`: armed, locked, effective enables, count of locks |
-| Capture | the lock event is a scope trigger source ("Lock control trig"); the web page uses it to capture the closing of the loop ([`lock_capture.md`](../lock_in+pid_harmonic/doc/lock_capture.md)) |
+| Capture | the lock event is a scope trigger source ("Lock control trig"); the web page uses it to capture the closing of the loop ([`lock_capture.md`](../lock_in+pid_plus/doc/lock_capture.md)) |
 
 Measured on the board against a simulated peak (`dummy_simulator` on a second Red Pitaya, LOCK MODE
 procedure of `test_files/lock_test.md`, v2.3.11 to v2.3.17; `reportes/lock-in_pid_h_lock_test/`):
@@ -248,7 +248,7 @@ panel in counts (`src/lock.c` l. 440-442).
 
 ## Remote control
 
-- **HTTP** (recommended): `http://rp-XXXXXX.local/lock_in+pid_harmonic/lock` and `.../osc` read and write
+- **HTTP** (recommended): `http://rp-XXXXXX.local/lock_in+pid_plus/lock` and `.../osc` read and write
   the registers of the lock module and of the scope, and read the scope memory; `POST /data` stops or restarts
   the scope of the C controller. Python client `resources/remote_control/http_version/control_finn.py`
   (v2.3.15-2.3.17: triggered acquisitions on the 2.0 scope, PID / ramp / lock-in / lock helpers, host name

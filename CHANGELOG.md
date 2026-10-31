@@ -1,3 +1,63 @@
+# lock_in+pid_plus
+
+## v0.9.0 (2026-10-30, devAgent; not tested on a board)
+
+New App, copy of `lock_in+pid_harmonic` v2.3.30 (`31c8287`), renamed `lock_in+pid_plus` (folder, page, `info.json`,
+nginx, Makefiles, `c/`, `py/`, `resources/`).
+
+### Changed (FPGA)
+- `gen_mod_h.v` and its tables (`data_*.dat`) removed. New `lock/lia_ref.v` with the modules of `pruebas/DDS`
+  (App DDS 0.1.0-6, tested on RP2): `nco32.v`, `DDS_mem.v`, `adpll.v`, `adpll_edge/meas/pd/lock/hold/offeff.v`,
+  `div_restoring.v` (copied as they are, md5 of the test 12).
+  - NCO of 32 bits for the output reference, `lia_ftw` (0x18C): f = ftw·125e6/2^32. Default 1704352 (49.603 kHz,
+    the frequency of `gen_mod_hp` = 0).
+  - Four `DDS_mem` (latency 4): `cos_ref` / `sin_ref` (output reference → out1 / out2 through `mod_out1/2`, as before)
+    and `x_ref` / `y_ref` (local oscillators of X / Y) = cos / sin of (phase + `lia_phase` (0x190)). The outputs are
+    `DDS_mem >>> 1` (±4095), the amplitude of the old tables (4094): same modulation amplitude and same scale of X, Y.
+  - `ref_sw` (0x194): 0 internal (x_ref/y_ref from the same NCO; with `lia_phase` = 0 they are cos_ref/sin_ref),
+    1 DIO0_P (2-FF synchronizer), 2 IN1, 3 IN2 (comparator with hysteresis `ref_hyst` (0x198), as `dummy.v` of rp_DDS).
+    With 1..3 the ADPLL runs and gives the phase of x_ref/y_ref. ADPLL controls: `pll_reset` (0x19C), `pll_kp_sh`
+    (0x1A0, 3), `pll_ki_sh` (0x1A4, 8), `pll_phase_off` (0x1A8, −16384), `pll_lat_comp` (0x1AC, 152 = 9.5 clk),
+    `pll_lock_thr` (0x1B0, 1024), `pll_blank` (0x1B4, 32); monitor (read only): `pll_status` (0x1B8), `pll_ftw`
+    (0x1BC), `pll_err` (0x1C0), `pll_period` (0x1C4), `x_ref` (0x1C8), `y_ref` (0x1CC).
+  - Ext Trig bit 3 (8, was "harmonic mod."): **ref. period**, a pulse when the phase of the local oscillator wraps
+    (internal NCO or ADPLL).
+- Removed registers (the addresses read 0, the other registers keep their addresses): `sg_amp1..3` (0x58–0x60),
+  `lpf_F1..3` (0x68–0x70), `gen_mod_phase` (0x90), `gen_mod_hp` (0x94), `cos_1f/2f/3f` (0xC8–0xD0), `F1_28..F3_28`
+  (0xF4–0xFC); with them the multipliers, filters and gains of F1..F3.
+- Selectors: scope signals 14/15/16 = x_ref / y_ref / binary external reference (±8191), 19/20 = ADPLL phase error
+  (/4: ±8192 = ±180°) / ADPLL locked (±8191), 21 = 0; out1/out2 5/6/7 = x_ref / y_ref / binary external reference;
+  lock-in input 5 = x_ref; F1o..F3o inputs of error / PID / lock trigger = 0.
+- `red_pitaya_vivado_Z10.tcl`: the `.dat` files are optional.
+
+### Changed (C, web, tools)
+- `resources/config_tool.py`: new table (holes for the removed registers: `f.skip()`, the hand-written blocks of
+  `lock.c` are part of the table now, `PARAMS_NUM` + 4); regenerated `lock.v` docks, `fpga_lock.h/.c`, `lock.c`,
+  `main.c/.h`, `c/lock.c`, `c/lock.txt`, `py/hugo.py`.
+- 32-bit `lia_ftw` / `pll_ftw` as two 16-bit parameters (`lock_lia_ftw_hi/lo`, `lock_pll_ftw_hi/lo`): a float
+  parameter has 24 bits. The page converts frequency ↔ ftw.
+- `src/main.h`: `SCOPE_GEN_PARAM` … `SIG_GEN_PARAM` relative to `PARAMS_NUM` (they were fixed numbers and would
+  have pointed to lock parameters).
+- `src/worker.c`: period of Ext Trig 8 = 2^32/ftw (internal or ADPLL) for the Auto timeout.
+- `c/lock.c`: the register index is the one of the table entry (there are holes now); `PARAMS_NUM` 102.
+- Page: panel *Lock-in reference* (frequency, reference source + ADPLL state, demodulation phase, hysteresis,
+  ADPLL settings, Reset ADPLL), X & Y filter/gain without the F1..F3 tabs, lock-in display with the reference state
+  instead of F1..F3, Reset zoom with Ext Trig "ref. period" = one period of the reference.
+- `control_finn.py`: `set_freq()` (ftw) / `set_freq_hz()`, `set_phase()` (lia_phase), `set_reference()`, `get_pll()`,
+  LPF/gain only for X & Y; labels.
+
+### Tests
+- New `test/lia_ref_sim.sh` (xsim, `lock.v` + `lia_ref_tb.sv`): registers and holes, internal reference
+  (period 2^32/ftw, amplitude 4095, X = 4095²/2, Y ≈ 0, `lia_phase` 90°), IN1 100 kHz → locked, ftw exact,
+  X phase −0.01°, DIO0_P 20 kHz → locked, Ext Trig ref. period. PASS.
+- Updated: `reset_zoom_sim.js` (31/31), `osc_presets_sim.js`, `minor_ui_sim.js`, `trig_input_units_sim.js`,
+  stubs of `lock_ctrl_ui_sim.js` / `lock_capture_ui_sim.js`; `auto_set_c_sim` 64/64.
+- Obsolete (they need `gen_mod_h.v` / an old `lock.v`): `ramp_mod_period_sim.sh` (modulation part), `lock_latency_sim.sh`.
+
+---
+
+# lock_in+pid_harmonic (base App, history)
+
 
 # Devbuild  changes
 
