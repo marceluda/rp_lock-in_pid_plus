@@ -1118,7 +1118,19 @@ def main_fpga_regs_def(indent=0):
     txt.nl()
     txt.indent_plus()
 
+    # lock_in+pid_plus v0.9.1: the holes left by f.skip() are reserved words, so that every field is at
+    # offset 4*index (in v0.9.0 the fields after 0x58 were 0x2C before their address: the C wrote the wrong
+    # registers). Checked at compile time by the _Static_assert of src/fpga_lock.c.
+    nxt = 0
     for r in f:
+        if r.index > nxt:
+            txt.add('/** @brief Offset {:s} .. {:s} - reserved (removed registers, read 0) */'.format(
+                    "20'h{:05X}".format(nxt*4), "20'h{:05X}".format((r.index-1)*4)))
+            txt.add('uint32_t reserved_{:03X}[{:d}];'.format(nxt*4, r.index-nxt))
+            txt.nl()
+        elif r.index < nxt:
+            raise ValueError('register {:s}: index {:d} overlaps the previous one'.format(r.name, r.index))
+        nxt = r.index + 1
         txt.add('/** @brief Offset {:s} - {:}'.format(r.addr,r.name))
         for j in r.desc.split('\n'):
             txt.add('  *  '+j)

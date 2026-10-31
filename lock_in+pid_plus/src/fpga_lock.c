@@ -37,6 +37,24 @@
  * When this module is no longer needed fpga_lock_exit() should be called.
  */
 
+#include <stddef.h>
+
+/* lock_in+pid_plus v0.9.1: the layout of lock_reg_t must be the register map of lock.v (offset = 4*index,
+ * holes of the removed registers as reserved words). v0.9.0 had no holes: from 0x58 on every field was 0x2C
+ * before its register (bug found by testAgent on RP2, 2026-10-30). */
+_Static_assert(offsetof(lock_reg_t, sg_amp0)    == 0x054, "lock_reg_t: sg_amp0 not at 0x054");
+_Static_assert(offsetof(lock_reg_t, lpf_F0)     == 0x064, "lock_reg_t: lpf_F0 not at 0x064");
+_Static_assert(offsetof(lock_reg_t, mod_out2)   == 0x08C, "lock_reg_t: mod_out2 not at 0x08C");
+_Static_assert(offsetof(lock_reg_t, ramp_A)     == 0x098, "lock_reg_t: ramp_A not at 0x098");
+_Static_assert(offsetof(lock_reg_t, in1)        == 0x0D4, "lock_reg_t: in1 not at 0x0D4");
+_Static_assert(offsetof(lock_reg_t, cnt_clk)    == 0x100, "lock_reg_t: cnt_clk not at 0x100");
+_Static_assert(offsetof(lock_reg_t, pidB_SAT)   == 0x150, "lock_reg_t: pidB_SAT not at 0x150");
+_Static_assert(offsetof(lock_reg_t, stream_cmd) == 0x188, "lock_reg_t: stream_cmd not at 0x188");
+_Static_assert(offsetof(lock_reg_t, lia_ftw)    == 0x18C, "lock_reg_t: lia_ftw not at 0x18C");
+_Static_assert(offsetof(lock_reg_t, pll_status) == 0x1B8, "lock_reg_t: pll_status not at 0x1B8");
+_Static_assert(offsetof(lock_reg_t, y_ref)      == 0x1CC, "lock_reg_t: y_ref not at 0x1CC");
+_Static_assert(sizeof(lock_reg_t)               == 0x1D0, "lock_reg_t: size not 0x1D0");
+
 /** The FPGA register structure (defined in fpga_lock.h) */
 lock_reg_t *g_lock_reg     = NULL;
 

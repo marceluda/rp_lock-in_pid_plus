@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **0.9.0** (built and simulated; not tested on a board yet).
+this repository). Current version: **0.9.1** (v0.9.0 tested on RP2 by testAgent: blocking bug of the C register struct, fixed in 0.9.1; 0.9.1 not tested on a board yet).
 
 What changes with respect to `lock_in+pid_harmonic`:
 

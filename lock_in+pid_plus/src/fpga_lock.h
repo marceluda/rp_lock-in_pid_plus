@@ -209,6 +209,9 @@ typedef struct lock_reg_t {
       */
     uint32_t sg_amp0;
     
+    /** @brief Offset 20'h00058 .. 20'h00060 - reserved (removed registers, read 0) */
+    uint32_t reserved_058[3];
+    
     /** @brief Offset 20'h00064 - lpf_F0
       *  Low Pass Filter of X, Y
       *
@@ -216,6 +219,9 @@ typedef struct lock_reg_t {
       *  bits [ 5: 0] - Data
       */
     uint32_t lpf_F0;
+    
+    /** @brief Offset 20'h00068 .. 20'h00070 - reserved (removed registers, read 0) */
+    uint32_t reserved_068[3];
     
     /** @brief Offset 20'h00074 - error_sw
       *  select error signal
@@ -270,6 +276,9 @@ typedef struct lock_reg_t {
       *  bits [13: 0] - Data
       */
     int32_t  mod_out2;
+    
+    /** @brief Offset 20'h00090 .. 20'h00094 - reserved (removed registers, read 0) */
+    uint32_t reserved_090[2];
     
     /** @brief Offset 20'h00098 - ramp_A
       *  ramp signal A
@@ -367,6 +376,9 @@ typedef struct lock_reg_t {
       */
     int32_t  cos_ref;
     
+    /** @brief Offset 20'h000C8 .. 20'h000D0 - reserved (removed registers, read 0) */
+    uint32_t reserved_0C8[3];
+    
     /** @brief Offset 20'h000D4 - in1
       *  Input signal IN1
       *
@@ -430,6 +442,9 @@ typedef struct lock_reg_t {
       *  bits [27: 0] - Data
       */
     int32_t  Y_28;
+    
+    /** @brief Offset 20'h000F4 .. 20'h000FC - reserved (removed registers, read 0) */
+    uint32_t reserved_0F4[3];
     
     /** @brief Offset 20'h00100 - cnt_clk
       *  Clock count

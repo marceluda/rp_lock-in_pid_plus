@@ -1,5 +1,26 @@
 # lock_in+pid_plus
 
+## v0.9.1 (2026-10-30, devAgent; C only, same FPGA as v0.9.0)
+
+### Fixed
+- **`src/fpga_lock.h`: `lock_reg_t` had no fields for the holes of the removed registers** (`resources/config_tool.py`,
+  `main_fpga_regs_def()` ignored the register index). From 0x58 on every field was 0x2C before its register: the controller
+  wrote the page settings from `lpf_F0` on into other registers, and read `stream_cmd` from 0x150 (`pidB_SAT` = 13), so
+  the worker took the scope as streaming and never armed it (`/data` always AGAIN). Found by testAgent on RP2
+  (`reportes/lock-in_pid_plus/2026-10-30_2112_prueba_placa.md`). Now each hole is `uint32_t reserved_XXX[n]`, and
+  `src/fpga_lock.c` checks the layout at compile time (`_Static_assert` of `offsetof`: sg_amp0 0x054, lpf_F0 0x064,
+  mod_out2 0x08C, ramp_A 0x098, in1 0x0D4, cnt_clk 0x100, pidB_SAT 0x150, stream_cmd 0x188, lia_ftw 0x18C,
+  pll_status 0x1B8, y_ref 0x1CC, sizeof 0x1D0; the v0.9.0 header fails 11 of them).
+- Checked: the other consumers use names or absolute addresses (`c/lock` index of the table entry since 0.9.0,
+  `py/hugo.py` explicit index, `c/streaming.c` / `c/stream_tcp_osc_cmd.c` byte offsets 0x17C / 0x184 / 0x188, page /
+  nginx by parameter name).
+
+### Notes from the board test of v0.9.0 (testAgent, RP2)
+- FPGA registers and the ADPLL OK; `pll_lat_comp` 152 OK. IN1 as reference with the signal of `dummy_simulator` (a narrow
+  peak with its base at about −59 counts) locks with `ref_hyst` ≈ 40: with the default 64 the comparator never goes down
+  (base above −64), with 16 or 0 it bounces. The default stays 64 (noise margin for a signal centred on 0); for signals
+  whose lower part does not reach −64 counts lower it (UI field "Ref. hysteresis").
+
 ## v0.9.0 (2026-10-30, devAgent; not tested on a board)
 
 New App, copy of `lock_in+pid_harmonic` v2.3.30 (`31c8287`), renamed `lock_in+pid_plus` (folder, page, `info.json`,
