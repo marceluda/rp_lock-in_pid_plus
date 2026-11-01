@@ -13,6 +13,9 @@
 //  5. External reference DIO0_P (ref_sw = 1): square of 20 kHz on external_trigger -> locked, pll_ftw.
 //  6. Ext Trig bit 3 (reference period, was harmonic mod.): scope trigger pulses with the period of the
 //     local oscillator.
+//  v2.0.0: 4b. with the external reference IN1 the output reference follows the ADPLL: cos_ref has the period of
+//     IN1, cos_ref = x_ref with lia_phase 0, out1 = cos_ref (mod_out1 8191), and its phase to IN1 does not move
+//     with lia_phase (only x_ref/y_ref move); sin_ref = cos_ref - 90 deg.
 
 module lia_ref_tb;
 
@@ -103,7 +106,8 @@ module lia_ref_tb;
     // ---- monitors over a window -----------------------------------------------------------------------
     integer max_cos, min_cos, max_out1, diff_xc, diff_ys, ncross, last_cross, period_sum, nper;
     reg     mon = 1'b0;
-    reg signed [14-1:0] cos_q = 0;
+    reg signed [14-1:0] cos_q = 0, in1_q = 0, sin_q = 0;
+    integer last_in1, dsum, nd, ssum, ns;
     always @(posedge clk) if (mon) begin
         if (dut.cos_ref > max_cos) max_cos = dut.cos_ref;
         if (dut.cos_ref < min_cos) min_cos = dut.cos_ref;
@@ -111,6 +115,12 @@ module lia_ref_tb;
         if (dut.x_ref !== dut.cos_ref) diff_xc = diff_xc + 1;
         if (dut.y_ref !== dut.sin_ref) diff_ys = diff_ys + 1;
         cos_q <= dut.cos_ref;
+        in1_q <= in1;
+        if (in1_q < 0 && in1 >= 0) last_in1 = $time/8;
+        // delay from the rising crossing of in1 to the rising crossing of cos_ref (clk)
+        if (cos_q < 0 && dut.cos_ref >= 0 && last_in1 > 0) begin dsum = dsum + (($time/8) - last_in1); nd = nd + 1; end
+        if ((sin_q < 0) && (dut.sin_ref >= 0) && ncross > 0) begin ssum = ssum + (($time/8) - last_cross); ns = ns + 1; end
+        sin_q <= dut.sin_ref;
         // rising zero crossings of cos_ref
         if (cos_q < 0 && dut.cos_ref >= 0) begin
             if (ncross > 0) begin period_sum = period_sum + (($time/8) - last_cross); nper = nper + 1; end
@@ -120,7 +130,8 @@ module lia_ref_tb;
     task mon_start;
         begin
             max_cos = -99999; min_cos = 99999; max_out1 = -99999; diff_xc = 0; diff_ys = 0;
-            ncross = 0; period_sum = 0; nper = 0; last_cross = 0; mon = 1'b1;
+            ncross = 0; period_sum = 0; nper = 0; last_cross = 0; last_in1 = 0; dsum = 0; nd = 0; ssum = 0; ns = 0;
+            mon = 1'b1;
         end
     endtask
 
@@ -134,7 +145,7 @@ module lia_ref_tb;
 
     reg [32-1:0] d, st, ftw;
     integer X, Y;
-    real ph, fexp, fm;
+    real ph, fexp, fm, d0, d1;
 
     initial begin
         ntrig = 0; trig_per = 0;
@@ -144,7 +155,7 @@ module lia_ref_tb;
         expect_rd(20'h0018C, 32'd1704352, "lia_ftw reset (49.603 kHz)");
         expect_rd(20'h00190, 32'd0,       "lia_phase reset");
         expect_rd(20'h00194, 32'd0,       "ref_sw reset");
-        expect_rd(20'h00198, 32'd64,      "ref_hyst reset");
+        expect_rd(20'h00198, 32'd40,      "ref_hyst reset (40)");
         expect_rd(20'h001A0, 32'd3,       "pll_kp_sh reset");
         expect_rd(20'h001A4, 32'd8,       "pll_ki_sh reset");
         expect_rd(20'h001A8, 32'hFFFFC000,"pll_phase_off reset (-16384, sign extended)");
@@ -214,6 +225,24 @@ module lia_ref_tb;
         check("X = A*4095/2 +- 2 %", X > 0.98*8190000 && X < 1.02*8190000);
         check("|phase| < 1.5 deg (lat_comp 152)", ph < 1.5 && ph > -1.5);
         rd(20'h001C0, d); $display("  pll_err %0d (1/65536 cycle)", $signed(d));
+
+        $display("== 4b. output reference with the external reference IN1 (v2.0.0)");
+        mon_start; waitclk(12600); mon = 1'b0;
+        d0 = (nd > 0) ? 1.0*dsum/nd : -1.0;
+        $display("  cos_ref period %0.3f clk, x_ref != cos_ref in %0d samples, out1 max %0d, in1 -> cos_ref %0.2f clk, cos_ref -> sin_ref %0.2f clk",
+                 (nper>0) ? 1.0*period_sum/nper : 0.0, diff_xc, max_out1, d0, (ns>0) ? 1.0*ssum/ns : -1.0);
+        check("cos_ref follows IN1: period 1250 clk", nper > 3 && (1.0*period_sum/nper) > 1249.5 && (1.0*period_sum/nper) < 1250.5);
+        check("cos_ref = x_ref (lia_phase 0)", diff_xc == 0);
+        check("out1 = cos_ref with mod_out1 8191", max_out1 >= 4093 && max_out1 <= 4095);
+        check("sin_ref 90 deg after cos_ref (312.5 clk)", ns > 3 && (1.0*ssum/ns) > 311.0 && (1.0*ssum/ns) < 314.0);
+        wr(20'h00190, 32'd4096);       // lia_phase 90 deg: only x_ref / y_ref move
+        waitclk(100);
+        mon_start; waitclk(12600); mon = 1'b0;
+        d1 = (nd > 0) ? 1.0*dsum/nd : -1.0;
+        $display("  lia_phase 4096: in1 -> cos_ref %0.2f clk (was %0.2f), x_ref != cos_ref in %0d samples", d1, d0, diff_xc);
+        check("cos_ref phase to IN1 not moved by lia_phase", d0 >= 0 && d1 >= 0 && (d1 - d0) < 1.0 && (d0 - d1) < 1.0);
+        check("x_ref moved by lia_phase", diff_xc > 1000);
+        wr(20'h00190, 32'd0);
 
         $display("== 5. external reference DIO0_P, square 20 kHz");
         f_in1 = 0.0;

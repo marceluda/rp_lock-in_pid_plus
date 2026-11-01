@@ -1,5 +1,35 @@
 # lock_in+pid_plus
 
+## v2.0.0 (2026-10-31, devAgent; candidate v2.0.0-rc1, pending the board test)
+
+First release (version 2.x: Ecosystem 2.0; the 0.9.x versions below were development builds). Decisions of the user
+after the board tests of v0.9.0 / v0.9.1 (`reportes/lock-in_pid_plus/`).
+
+### Changed
+- **Output reference with an external reference (FPGA, `lock/lia_ref.v`):** with `ref_sw` ≠ 0 the two `DDS_mem` of the
+  output reference take the phase of the ADPLL: what *Modulation* adds to out1 (`cos_ref`, `mod_out1`) and out2
+  (`sin_ref`, `mod_out2`) is the external reference regenerated, cos on out1 and sin on out2, with a fixed phase to the
+  reference (set by `pll_phase_off` / `pll_lat_comp`; `lia_phase` moves only `x_ref` / `y_ref`). With `ref_sw` = 0 it is the
+  internal DDS, as before. Without the reference (NO REF) or while re-acquiring, it is what the ADPLL NCO does: it keeps
+  running at the holdover frequency (IIR of the ftw of the last locked edges), and at the next acquisition (ALIGN) its phase
+  jumps once to the new reference. `cos_ref` = `x_ref` and `sin_ref` = `y_ref` with `lia_phase` = 0, with any reference.
+  The 4 `DDS_mem` stay as they are.
+- **`ref_hyst` default 64 → 40** (FPGA reset, `config_tool.py`, C, page, docs): with the signal of `dummy_simulator`
+  (base of IN1 ≈ −59 counts) the comparator never went down with 64; 40 locked, 16 bounced (testAgent, RP2).
+- Page: with NO REF or while the ADPLL measures again (not TRACK), f<sub>meas</sub> and the phase error (values of the
+  holdover / last edge) are shown dimmed and marked "(holdover)".
+
+### Fixed
+- `format_oom()` (page): a value that rounds to 1000 with the digits shown (e.g. the period of 1 kHz, 0.99999… ms) was
+  written "1.00e+3 us"; now it goes to the next prefix ("1.00 ms").
+
+### Tests
+- `test/lia_ref_sim.sh`: new case 4b (IN1 external reference: `cos_ref` period 1250 clk = IN1, `cos_ref` = `x_ref`,
+  out1 = cos_ref with `mod_out1` 8191, `sin_ref` 312.5 clk after `cos_ref`, the delay IN1 → `cos_ref` does not move with
+  `lia_phase` = 90° while `x_ref` does); `ref_hyst` reset 40. PASS.
+- `test/lia_ref_ui_sim.js`: `format_oom()` and the holdover marking.
+- Timing inherited from `_h` not closed (decision of the user).
+
 ## v0.9.1 (2026-10-30, devAgent; C only, same FPGA as v0.9.0)
 
 ### Fixed

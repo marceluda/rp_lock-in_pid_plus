@@ -600,8 +600,8 @@ module lock(
 
     // Reference generator (lock_in+pid_plus) ****************************
     // 32-bit DDS for the output reference (cos_ref -> out1, sin_ref -> out2 through mod_out1/2) and
-    // the local oscillators x_ref / y_ref of the demodulation, from the same NCO (ref_sw = 0) or from
-    // the ADPLL locked to an external reference (ref_sw = 1 DIO0_P, 2 IN1, 3 IN2). See lock/lia_ref.v.
+    // the local oscillators x_ref / y_ref of the demodulation, all from the same NCO (ref_sw = 0) or (v2.0.0)
+    // all from the ADPLL locked to an external reference (ref_sw = 1 DIO0_P, 2 IN1, 3 IN2). See lock/lia_ref.v.
 
     lia_ref i_lia_ref (
         .clk           ( clk             ),
@@ -1083,7 +1083,7 @@ module lock(
         lia_ftw                <=  32'd1704352 ; // lock-in reference frequency: f = lia_ftw*125e6/2^32 (default 49.603 kHz)
         lia_phase              <=  14'd0     ; // phase of the local oscillators x_ref/y_ref (16384 = 360 deg)
         ref_sw                 <=   2'd0     ; // reference source: 0 internal, 1 DIO0_P, 2 IN1, 3 IN2
-        ref_hyst               <=  13'd64    ; // hysteresis of the IN1/IN2 comparator (ADC counts)
+        ref_hyst               <=  13'd40    ; // hysteresis of the IN1/IN2 comparator (ADC counts)
         pll_reset              <=   1'd0     ; // ADPLL reset
         pll_kp_sh              <=   5'd3     ; // ADPLL kp = 2^-kp_sh
         pll_ki_sh              <=   5'd8     ; // ADPLL ki = 2^-ki_sh (critical: 2*kp_sh+2)

@@ -183,7 +183,7 @@ void reset_locks(void)
         g_lock_reg->lia_ftw              =1704352;
         g_lock_reg->lia_phase            =      0;
         g_lock_reg->ref_sw               =      0;
-        g_lock_reg->ref_hyst             =     64;
+        g_lock_reg->ref_hyst             =     40;
         g_lock_reg->pll_reset            =      0;
         g_lock_reg->pll_kp_sh            =      3;
         g_lock_reg->pll_ki_sh            =      8;

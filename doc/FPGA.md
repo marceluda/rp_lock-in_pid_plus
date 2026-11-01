@@ -167,14 +167,16 @@ The 28-bit outputs scale as `X_28 ≈ A · 2^11`, where `A` is the amplitude (in
 `lock/lia_ref.v` (v0.9.0). Replaces `gen_mod_h.v`: the registers `gen_mod_phase` (0x90), `gen_mod_hp` (0x94), `cos_1f..3f`
 (0xC8–0xD0), `sg_amp1..3` (0x58–0x60), `lpf_F1..3` (0x68–0x70) and `F1_28..F3_28` (0xF4–0xFC) **no longer exist** (they read
 0; the descriptions of them in this page are the ones of `lock_in+pid_harmonic`). `cos_ref` (0xC4) / `sin_ref` (0xC0) are the
-output reference (DDS, ±4095); `X_28` / `Y_28` are demodulated with `x_ref` / `y_ref`.
+output reference (DDS, ±4095); `X_28` / `Y_28` are demodulated with `x_ref` / `y_ref`. Since v2.0.0, with `ref_sw` ≠ 0 the output reference
+`cos_ref` / `sin_ref` (Modulation on out1 / out2) also takes the phase of the ADPLL (fixed phase to the external reference,
+not moved by `lia_phase`; in NO REF it keeps the holdover frequency).
 
 | Offset | Name | Bits | R/W | Reset | Description |
 |---|---|---|---|---|---|
 | 0x18C | `lia_ftw` | 32 u | RW | 1704352 | frequency of the reference: f = ftw·125e6/2^32 (49.603 kHz) |
 | 0x190 | `lia_phase` | 14 u | RW | 0 | phase of x_ref / y_ref (16384 = 360°) |
 | 0x194 | `ref_sw` | 2 u | RW | 0 | reference of x_ref / y_ref: 0 internal DDS, 1 DIO0_P, 2 IN1, 3 IN2 (ADPLL) |
-| 0x198 | `ref_hyst` | 13 u | RW | 64 | hysteresis of the IN1/IN2 comparator (up at x ≥ 0, down at x < −hyst) |
+| 0x198 | `ref_hyst` | 13 u | RW | 40 | hysteresis of the IN1/IN2 comparator (up at x ≥ 0, down at x < −hyst) |
 | 0x19C | `pll_reset` | 1 | RW | 0 | ADPLL reset |
 | 0x1A0 | `pll_kp_sh` | 5 u | RW | 3 | kp = 2^−kp_sh |
 | 0x1A4 | `pll_ki_sh` | 5 u | RW | 8 | ki = 2^−ki_sh (critical: 2·kp_sh+2) |

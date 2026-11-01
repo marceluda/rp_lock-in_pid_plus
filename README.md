@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **0.9.1** (v0.9.0 tested on RP2 by testAgent: blocking bug of the C register struct, fixed in 0.9.1; 0.9.1 not tested on a board yet).
+this repository). Current version: **2.0.0** (first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
 
 What changes with respect to `lock_in+pid_harmonic`:
 
@@ -16,12 +16,13 @@ What changes with respect to `lock_in+pid_harmonic`:
 - **External reference.** *Reference*: internal (the DDS), the DIO0_P pin (external trigger), IN1 or IN2 (comparator
   with hysteresis). With an external one the ADPLL of `pruebas/DDS` (`adpll*.v`) locks to its rising edges and
   generates `x_ref` / `y_ref`; the page shows its state (LOCKED / NO REF / MEAS…, measured frequency, phase error).
-  The output reference stays on the internal DDS.
+  The output reference (Modulation on out1 / out2) follows the external reference too: cos on out1, sin on out2, with a
+  fixed phase to it (not moved by the demodulation phase); without the reference it keeps the holdover frequency.
 - **Removed:** the harmonic demodulations F1, F2, F3 (`cos_1f/2f/3f`, their filters and gains).
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
   streaming, remote control (the addresses of the registers that remain are the same).
 
-Registers, design decisions and tests: [CHANGELOG](CHANGELOG.md) (v0.9.0) and [doc/FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus).
+Registers, design decisions and tests: [CHANGELOG](CHANGELOG.md) (v2.0.0, v0.9.x) and [doc/FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus).
 The rest of this README is the one of `lock_in+pid_harmonic` (the App this one comes from).
 
 ---

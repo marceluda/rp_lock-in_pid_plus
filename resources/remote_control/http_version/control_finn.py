@@ -1318,7 +1318,7 @@ class RedPitayaApp():
         """
         Source of the reference of the demodulation (ref_sw): 0 'internal' (the DDS), 1 'DIO0_P' (trigger pin),
         2 'IN1', 3 'IN2' (comparator with hysteresis ref_hyst). With an external one the ADPLL locks to its rising
-        edges and drives x_ref / y_ref. The output reference (mod_out1/2) is always the internal DDS.
+        edges and drives x_ref / y_ref and (v2.0.0) the output reference (mod_out1 cos / mod_out2 sin).
         Returns the label set.
         """
         val = self.lock.set('ref_sw', src)

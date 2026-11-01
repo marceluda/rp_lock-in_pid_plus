@@ -1,20 +1,25 @@
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// lia_ref (lock_in+pid_plus v0.9.0, 2026-10-30)
+// lia_ref (lock_in+pid_plus v0.9.0, 2026-10-30; v2.0.0 2026-10-31: output reference follows the external one)
 //
 // Reference generator of the lock-in. Replaces gen_mod_h.v of lock_in+pid_harmonic
 // (table of 2520 values with a period set in clock ticks, plus the 1f/2f/3f harmonics).
 // Uses the DDS of pruebas/DDS (nco32, DDS_mem, adpll; App DDS 0.1.0-6, tested on RP2).
 //
-//  (a) Output reference: NCO of 32 bits (u_nco_ref, f = ftw*125e6/2^32, 0.0291 Hz steps) and two
-//      DDS_mem: cos_ref = cos(phi_ref), sin_ref = sin(phi_ref). They go to the outputs through
-//      mod_out1 (cos_ref) and mod_out2 (sin_ref), as in lock_in+pid_harmonic. Always from the internal
-//      NCO, whatever the reference source.
+//  (a) Output reference: two DDS_mem: cos_ref = cos(phi_out), sin_ref = sin(phi_out). They go to the
+//      outputs through mod_out1 (cos_ref) and mod_out2 (sin_ref), as in lock_in+pid_harmonic.
+//      phi_out = phase of the NCO of 32 bits (u_nco_ref, f = ftw*125e6/2^32, 0.0291 Hz steps) with the
+//      internal reference (ref_sw = 0), or (v2.0.0) the phase of the ADPLL locked to the external reference
+//      (ref_sw != 0): the modulation added to out1/out2 is then the external reference regenerated, with a
+//      fixed phase to it (pll_phase_off / pll_lat_comp; NOT lia_phase, which moves only x_ref/y_ref).
+//      Without the external reference (NO REF / re-acquisition) it is what the ADPLL NCO does: it keeps
+//      running at the holdover frequency (IIR of the ftw of the last locked edges); at the next
+//      acquisition (ALIGN) its phase jumps once to the new reference.
 //  (b) Local oscillator in phase:   x_ref = cos(phi_loc + lia_phase)   -> demodulation of X
 //  (c) Local oscillator quadrature: y_ref = sin(phi_loc + lia_phase)   -> demodulation of Y
 //      phi_loc = phi_ref (internal reference, ref_sw = 0) or the phase of the ADPLL locked to the
 //      external reference (ref_sw = 1: DIO0_P pin, 2: IN1, 3: IN2).
-//      With ref_sw = 0 and lia_phase = 0, x_ref = cos_ref and y_ref = sin_ref (same samples).
+//      With lia_phase = 0, x_ref = cos_ref and y_ref = sin_ref (same samples), with any reference.
 //
 //  Amplitude: DDS_mem gives +-8191; the references are DDS_mem >>> 1 (+-4095), the amplitude of the
 //  tables of gen_mod_h.v (4094), so that the modulation amplitude (mod_out1/2) and the scale of X, Y
@@ -134,8 +139,9 @@ module lia_ref (
         .status     ( pll_status       )
     );
 
-    // Phase of the local oscillator ------------------------------------------------------------
+    // Phase of the local oscillator and of the output reference (v2.0.0: both follow the ADPLL with ref_sw != 0)
     wire [14-1:0] loc_phase = ext ? pll_phase : ref_phase ;
+    wire [14-1:0] out_phase = loc_phase ;
 
     // start of a period of the local oscillator (phase wraps: msb 1 -> 0)
     reg loc_msb = 1'b0 ;
@@ -148,8 +154,8 @@ module lia_ref (
     wire signed [14-1:0] cos_w, sin_w, x_w, y_w ;
     wire [14-1:0] lia_phase_q = lia_phase + 14'd12288 ;   // -4096 mod 2^14: sin = cos(x - pi/2)
 
-    DDS_mem u_mem_cos (.clk(clk), .reset(rst), .en(1'b1), .phase(ref_phase), .phase_off(14'd0      ), .out(cos_w), .sq_ref());
-    DDS_mem u_mem_sin (.clk(clk), .reset(rst), .en(1'b1), .phase(ref_phase), .phase_off(14'd12288  ), .out(sin_w), .sq_ref());
+    DDS_mem u_mem_cos (.clk(clk), .reset(rst), .en(1'b1), .phase(out_phase), .phase_off(14'd0      ), .out(cos_w), .sq_ref());
+    DDS_mem u_mem_sin (.clk(clk), .reset(rst), .en(1'b1), .phase(out_phase), .phase_off(14'd12288  ), .out(sin_w), .sq_ref());
     DDS_mem u_mem_x   (.clk(clk), .reset(rst), .en(1'b1), .phase(loc_phase), .phase_off(lia_phase  ), .out(x_w  ), .sq_ref());
     DDS_mem u_mem_y   (.clk(clk), .reset(rst), .en(1'b1), .phase(loc_phase), .phase_off(lia_phase_q), .out(y_w  ), .sq_ref());
 

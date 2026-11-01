@@ -114,5 +114,27 @@ check('internal: 2^32/1704352 cycles', Math.abs(M({ lock_ref_sw: 0, lock_lia_ftw
 check('external: ADPLL ftw', M({ lock_ref_sw: 2, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 16, lock_pll_ftw_lo: 0 }) === 4096);
 check('external not measured (ftw 0): 0', M({ lock_ref_sw: 1, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) === 0);
 
+// v2.0.0: holdover values marked (NO REF, or not TRACK)
+check('status 50 (NO REF): f_meas / err dimmed and marked (holdover)', /lia-old/.test(t50) && /\(holdover\)/.test(t50), t50);
+check('status 13 (LOCKED): values not marked', !/lia-old/.test(t13), t13);
+const t12 = T({ lock_pll_status: 12, lock_pll_ftw_hi: 52, lock_pll_ftw_lo: 28102, lock_pll_err: 1388 });
+check('status 12 (TRACK, not locked): live values, not marked', !/lia-old/.test(t12), t12);
+const t0 = T({ lock_pll_status: 0, lock_pll_ftw_hi: 52, lock_pll_ftw_lo: 28102, lock_pll_err: 0 });
+check('status 0 (MEAS with the reference): marked (holdover)', /lia-old/.test(t0), t0);
+
+// v2.0.0: format_oom() goes to the next prefix when the rounded value is 1000
+{
+  const c2 = { Math, Number, String };
+  vm.createContext(c2);
+  const ui = js.indexOf('  var units={');
+  vm.runInContext(js.slice(ui, js.indexOf('\n', ui)) + '\n' + fnSrc('format_oom') + '\nthis.f = format_oom;', c2);
+  const fo = c2.f;
+  const cases = [[1 / (34359738 * 125e6 / 4294967296 / 1000), 's', '1.00&nbsp;ms'],   // T of ftw(1 kHz) = 0.99999... ms
+                 [0.0009999, 's', '1.00&nbsp;ms'], [999.6, 'V', '1.00&nbsp;kV'], [0.9996, 'V', '1.00&nbsp;&nbsp;V'],
+                 [999.4, 'V', '999&nbsp;&nbsp;V'], [1e-3, 's', '1.00&nbsp;ms'], [20.16e-6, 's', '20.2&nbsp;us'],
+                 [-0.99999, 'V', '-1.00&nbsp;&nbsp;V'], [0, 'V', '0.00&nbsp;&nbsp;V']];
+  for(const [v, u, e] of cases) check(`format_oom(${v}, ${u}) = ${e}`, fo(v, u) === e, fo(v, u));
+}
+
 console.log(`=== ${n} checks, ${fails} failed ===`);
 process.exit(fails ? 1 : 0);

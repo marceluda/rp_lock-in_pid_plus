@@ -16,7 +16,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lock-in+PID plus (v0.9.1)</title>
+  <title>Lock-in+PID plus (v2.0.0)</title>
   <link href="../assets/bootstrap-3.0.0/css/bootstrap.css" rel="stylesheet" type="text/css">
   <link href="../assets/style.css?6" rel="stylesheet" type="text/css">
   <script src="../assets/bootstrap-3.0.0/js/jquery.js"></script>
@@ -2352,8 +2352,14 @@
     var txt = (locked ? '<span class="label label-success">LOCKED</span>' :
                (lost ? '<span class="label label-danger">NO REF</span>' :
                        '<span class="label label-warning">' + lia_pll_states[state] + '</span>'));
-    txt += '&nbsp;f<sub>meas</sub>&nbsp;=&nbsp;' + (isFinite(ftw) ? liaFmtHz(liaFtwToHz(ftw), 4) : '-');
-    if(isFinite(err)) txt += ' | err&nbsp;' + err.toFixed(2) + '&deg;';
+    // 2.0.0: without the reference (NO REF) or while it measures it again (not TRACK) f_meas is the frequency of the
+    // holdover and err the one of the last edge: shown dimmed and marked as old values
+    var old = lost || state != 3;
+    var vals = 'f<sub>meas</sub>&nbsp;=&nbsp;' + (isFinite(ftw) ? liaFmtHz(liaFtwToHz(ftw), 4) : '-');
+    if(isFinite(err)) vals += ' | err&nbsp;' + err.toFixed(2) + '&deg;';
+    if(old) vals = '<span class="lia-old" style="opacity:0.45;" title="Old values: frequency of the holdover and error of the last edge">' +
+                   vals + ' (holdover)</span>';
+    txt += '&nbsp;' + vals;
     txt += ' | ' + lia_pll_states[state] + (nre ? ' | re-acq&nbsp;' + nre : '');
     return txt;
   }
@@ -2567,6 +2573,11 @@
       var oom = num==0 ? 0 : Math.floor(  Math.log10(Math.abs(num))/3) ;
       var val = num/Math.pow(10,3*oom);
       pre=Math.max(2,pre);
+      // lock_in+pid_plus 2.0.0: 999.9999 rounds to 1000 (1 kHz: T = 0.99999.. ms gave "1.00e+3 us"): next prefix
+      if(Math.abs(Number(val.toPrecision(pre))) >= 1000 && units[(oom+1).toString()] !== undefined) {
+        oom += 1;
+        val  = num/Math.pow(10,3*oom);
+      }
       var txt = val.toPrecision(pre)+"&nbsp;"+units[oom.toString()] + unit;
       return txt;
   }
@@ -6607,7 +6618,7 @@
     <div class="container">
       <a id="btn_exit" class="pull-left" href="/index.html"><span class="glyphicon glyphicon-chevron-left" title="Exit" alt="Exit"></span></a>
       <img class="logo pull-left" src="../assets/images/logo_white.png">
-      <h2 class="page-title">Lock-in+PID plus (v0.9.1)</h2>
+      <h2 class="page-title">Lock-in+PID plus (v2.0.0)</h2>
     </div>
   </div>
   <div class="container">
@@ -7526,7 +7537,7 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_ref_sw" class="col-xs-4 control-label" title="Reference of the demodulation (local oscillators X / Y). Internal: the DDS above. External: the ADPLL locks to the rising edges of the DIO0_P pin (ext. trigger) or of IN1 / IN2 (comparator with hysteresis). The output reference (out1/out2 modulation) is always the internal DDS">Reference:</label>
+                          <label for="lock_ref_sw" class="col-xs-4 control-label" title="Reference of the demodulation (local oscillators X / Y). Internal: the DDS above. External: the ADPLL locks to the rising edges of the DIO0_P pin (ext. trigger) or of IN1 / IN2 (comparator with hysteresis). With an external reference the output reference (out1 cos / out2 sin of Modulation) also follows the ADPLL (fixed phase to the reference, not moved by Demod. phase); without the reference (NO REF) it keeps the holdover frequency">Reference:</label>
                           <div class="col-xs-8">
                             <select id="lock_ref_sw" class="form-control">
                               <option  value="0" selected="selected">internal (DDS)</option>
@@ -7559,7 +7570,7 @@
                         <div class="form-group">
                           <label for="lock_ref_hyst" class="col-xs-4 control-label" title="Hysteresis of the comparator of the IN1 / IN2 external reference (ADC counts): it goes up when the signal is >= 0 and down when it is < -hysteresis">Ref. hysteresis:</label>
                           <div class="col-xs-4 col-sm-8">
-                            <input type="number" autocomplete="off" class="form-control" value="64" id="lock_ref_hyst" step="1" min="0" max="8191" title="Hysteresis of the comparator of the IN1 / IN2 external reference (ADC counts): it goes up when the signal is >= 0 and down when it is < -hysteresis">
+                            <input type="number" autocomplete="off" class="form-control" value="40" id="lock_ref_hyst" step="1" min="0" max="8191" title="Hysteresis of the comparator of the IN1 / IN2 external reference (ADC counts): it goes up when the signal is >= 0 and down when it is < -hysteresis">
                           </div>
                           <div class="col-xs-12 col-sm-12 text-center">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_ref_hyst_text"></div>
