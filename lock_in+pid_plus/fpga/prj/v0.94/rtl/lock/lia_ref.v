@@ -15,6 +15,7 @@
 //      Without the external reference (NO REF / re-acquisition) it is what the ADPLL NCO does: it keeps
 //      running at the holdover frequency (IIR of the ftw of the last locked edges); at the next
 //      acquisition (ALIGN) its phase jumps once to the new reference.
+//      v2.0.0-rc3: only with out_follow = 1 (register ref_out_ext, 0x1D0, default 0 = always the internal DDS).
 //      v2.0.0-rc2: only after the FIRST lock of the ADPLL (out_ext, bit 7 of pll_status). Until then the
 //      output reference and x_ref/y_ref run on the internal DDS (as with ref_sw = 0): no DC step on the
 //      outputs, and the modulation keeps going out (a loop through the system can give the reference).
@@ -58,6 +59,7 @@ module lia_ref (
     input  wire        [ 2-1:0] ref_sw,         // 0 internal, 1 DIO0_P, 2 IN1, 3 IN2
     input  wire        [13-1:0] ref_hyst,       // hysteresis of the comparator (ADC counts)
     input  wire                 pll_reset,
+    input  wire                 out_follow,     // 2.0.0-rc3: 1 = the output reference follows the external one (after the lock)
     input  wire        [ 5-1:0] pll_kp_sh,
     input  wire        [ 5-1:0] pll_ki_sh,
     input  wire signed [16-1:0] pll_phase_off,  // 1/2^16 cycle
@@ -75,7 +77,7 @@ module lia_ref (
     output wire        [32-1:0] pll_ftw,
     output wire signed [16-1:0] pll_err,
     output wire        [24-1:0] pll_period,
-    output wire        [ 8-1:0] pll_status      // {out_ext, n_reacq[2:0], state[1:0], ref_lost, locked}
+    output wire        [ 9-1:0] pll_status      // {loc_ext, out_ext, n_reacq[2:0], state[1:0], ref_lost, locked}
 );
 
     // External reference -> binary ----------------------------------------------------------
@@ -125,6 +127,11 @@ module lia_ref (
     wire [14-1:0] pll_phase ;
     wire [ 7-1:0] pll_st ;                    // status of adpll.v: {n_reacq[2:0], state[1:0], ref_lost, locked}
 
+    // v2.0.0-rc3: loc_ext = the phase of the ADPLL drives x_ref/y_ref; out_ext = it also drives the output reference
+    // (cos_ref/sin_ref -> out1/out2), only if out_follow = 1 ("Output follows external reference"). With
+    // out_follow = 0 (default) out1/out2 are always the internal DDS (as 0.9.x): on a bench where the reference comes
+    // back from the own output (testAgent rc2: IN1 = OUT1 through the system) the ADPLL would lock to itself and drift.
+    // (rc2 comment, about loc_ext, which was out_ext:)
     // v2.0.0-rc2: out_ext = the phase of the ADPLL drives the oscillators (output reference AND x_ref/y_ref).
     // 0 until the first lock (pll_st[0] = locked) after selecting an external reference: before that the ADPLL
     // NCO is not running at the reference (in MEAS its ftw is 0 -> cos_ref stuck at +4095: a DC step of
@@ -132,15 +139,16 @@ module lia_ref (
     // out_ext = 0 everything runs on the internal DDS, exactly as ref_sw = 0. Back to 0 with rst, pll_reset,
     // ref_sw = 0 or any change of ref_sw (a new source locks again). After the first lock it stays 1 through
     // NO REF / re-acquisition (holdover frequency of the ADPLL, phase jump at the next ALIGN).
-    reg           out_ext  = 1'b0 ;
+    reg           loc_ext  = 1'b0 ;
     reg  [ 2-1:0] ref_sw_d = 2'd0 ;
     always @(posedge clk) begin
         ref_sw_d <= ref_sw ;
         if (rst | pll_reset | ~ext | (ref_sw != ref_sw_d))
-            out_ext <= 1'b0 ;
+            loc_ext <= 1'b0 ;
         else if (pll_st[0])
-            out_ext <= 1'b1 ;
+            loc_ext <= 1'b1 ;
     end
+    wire          out_ext  = loc_ext & out_follow ;
 
     adpll #(.PW(24)) u_pll (
         .clk        ( clk              ),
@@ -159,12 +167,12 @@ module lia_ref (
         .period_mon ( pll_period       ),
         .status     ( pll_st           )
     );
-    assign pll_status = {out_ext, pll_st} ;
+    assign pll_status = {loc_ext, out_ext, pll_st} ;
 
     // Phase of the local oscillator and of the output reference: the ADPLL once it has locked (out_ext), the
     // internal NCO otherwise (v2.0.0-rc2; in rc1 it was ext, without waiting for the lock)
-    wire [14-1:0] loc_phase = out_ext ? pll_phase : ref_phase ;
-    wire [14-1:0] out_phase = loc_phase ;
+    wire [14-1:0] loc_phase = loc_ext ? pll_phase : ref_phase ;
+    wire [14-1:0] out_phase = out_ext ? pll_phase : ref_phase ;
 
     // start of a period of the local oscillator (phase wraps: msb 1 -> 0)
     reg loc_msb = 1'b0 ;

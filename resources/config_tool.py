@@ -328,12 +328,14 @@ f.add( name="pll_phase_off"      , group=grp , val=-16384, rw=True , nbits=16, m
 f.add( name="pll_lat_comp"       , group=grp , val=  152, rw=True ,  nbits=10, min_val=          0, max_val=       1023, fpga_update=True , signed=False, desc="ADPLL latency compensation (clk, 4 fractional bits; 152 = 9.5 clk)" )
 f.add( name="pll_lock_thr"       , group=grp , val= 1024, rw=True ,  nbits=15, min_val=          0, max_val=      32767, fpga_update=True , signed=False, desc="ADPLL lock threshold of |phase error| (65536 = 360 deg)" )
 f.add( name="pll_blank"          , group=grp , val=   32, rw=True ,  nbits= 8, min_val=          0, max_val=        255, fpga_update=True , signed=False, desc="ADPLL blanking of the reference after each change (clk)" )
-f.add( name="pll_status"         , group=grp , val=    0, rw=False,  nbits= 8, min_val=          0, max_val=        255, fpga_update=False, signed=False, desc="ADPLL status: [out_ext,n_reacq(3),state(2),ref_lost,locked]; out_ext: oscillators on the ADPLL (after its first lock)" )
+f.add( name="pll_status"         , group=grp , val=    0, rw=False,  nbits= 9, min_val=          0, max_val=        511, fpga_update=False, signed=False, desc="ADPLL status: [loc_ext,out_ext,n_reacq(3),state(2),ref_lost,locked]; loc_ext: x_ref/y_ref on the ADPLL (after its first lock); out_ext: also out1/out2 (ref_out_ext)" )
 f.add( name="pll_ftw"            , group=grp , val=    0, rw=False,  nbits=32, min_val=          0, max_val= 4294967295, fpga_update=False, signed=False, desc="ADPLL measured frequency: f = pll_ftw*125e6/2^32" )
 f.add( name="pll_err"            , group=grp , val=    0, rw=False,  nbits=16, min_val=     -32768, max_val=      32767, fpga_update=False, signed=True , desc="ADPLL phase error of the last edge (65536 = 360 deg)" )
 f.add( name="pll_period"         , group=grp , val=    0, rw=False,  nbits=24, min_val=          0, max_val=   16777215, fpga_update=False, signed=False, desc="ADPLL measured period (clk)" )
 f.add( name="x_ref"              , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=False, signed=True , desc="local oscillator in phase (demodulation of X)" )
 f.add( name="y_ref"              , group=grp , val=    0, rw=False,  nbits=14, min_val=      -8192, max_val=       8191, fpga_update=False, signed=True , desc="local oscillator in quadrature (demodulation of Y)" )
+# 2.0.0-rc3: "Output follows external reference" (new register after y_ref; default 0: out1/out2 always on the internal DDS)
+f.add( name="ref_out_ext"        , group=grp , val=    0, rw=True ,  nbits= 1, min_val=          0, max_val=          1, fpga_update=True , signed=False, desc="1: the output reference (out1/out2) follows the external reference after the lock of the ADPLL; 0: always the internal DDS" )
 
 
 # Dont erase   #####
@@ -844,6 +846,7 @@ r=m["lock_lia_ftw_lo"]; r.c_update='(float) ((g_lock_reg->{:s}      )& 0xffff)'.
 r=f["lia_ftw"]; r.c_update='(((uint32_t)(int)params[{:s}].value & 0xffff) << 16) | ((uint32_t)(int)params[{:s}].value & 0xffff)'.format( m["lock_lia_ftw_hi"].cdef , m["lock_lia_ftw_lo"].cdef )
 m.add( name="lock_lia_phase"     , fpga_reg="lia_phase"     , val=0    , rw=True , nbits=14, min_val=0         , max_val=16383     , fpga_update=True , signed=False, group="lia"            , desc="phase of the local oscillators x_ref/y_ref (16384 = 360 deg)")
 m.add( name="lock_ref_sw"        , fpga_reg="ref_sw"        , val=0    , rw=True , nbits=2 , min_val=0         , max_val=3         , fpga_update=True , signed=False, group="lia"            , desc="reference source: 0 internal, 1 DIO0_P, 2 IN1, 3 IN2")
+m.add( name="lock_ref_out_ext"   , fpga_reg="ref_out_ext"   , val=0    , rw=True , nbits=1 , min_val=0         , max_val=1         , fpga_update=True , signed=False, group="lia"            , desc="1: output reference follows the external one (after the lock); 0: internal DDS")
 m.add( name="lock_ref_hyst"      , fpga_reg="ref_hyst"      , val=40   , rw=True , nbits=13, min_val=0         , max_val=8191      , fpga_update=True , signed=False, group="lia"            , desc="hysteresis of the IN1/IN2 comparator (ADC counts)")
 m.add( name="lock_pll_reset"     , fpga_reg="pll_reset"     , val=0    , rw=True , nbits=1 , min_val=0         , max_val=1         , fpga_update=True , signed=False, group="lia"            , desc="ADPLL reset")
 m.add( name="lock_pll_kp_sh"     , fpga_reg="pll_kp_sh"     , val=3    , rw=True , nbits=5 , min_val=0         , max_val=31        , fpga_update=True , signed=False, group="lia"            , desc="ADPLL kp = 2^-kp_sh")
@@ -852,7 +855,7 @@ m.add( name="lock_pll_phase_off" , fpga_reg="pll_phase_off" , val=-16384, rw=Tru
 m.add( name="lock_pll_lat_comp"  , fpga_reg="pll_lat_comp"  , val=152  , rw=True , nbits=10, min_val=0         , max_val=1023      , fpga_update=True , signed=False, group="lia"            , desc="ADPLL latency compensation (clk, 4 fractional bits)")
 m.add( name="lock_pll_lock_thr"  , fpga_reg="pll_lock_thr"  , val=1024 , rw=True , nbits=15, min_val=0         , max_val=32767     , fpga_update=True , signed=False, group="lia"            , desc="ADPLL lock threshold (65536 = 360 deg)")
 m.add( name="lock_pll_blank"     , fpga_reg="pll_blank"     , val=32   , rw=True , nbits=8 , min_val=0         , max_val=255       , fpga_update=True , signed=False, group="lia"            , desc="ADPLL blanking of the reference (clk)")
-m.add( name="lock_pll_status"    , fpga_reg="pll_status"    , val=0    , rw=False, nbits=8 , min_val=0         , max_val=255       , fpga_update=False, signed=False, group="lia"            , desc="ADPLL status: [out_ext,n_reacq(3),state(2),ref_lost,locked]")
+m.add( name="lock_pll_status"    , fpga_reg="pll_status"    , val=0    , rw=False, nbits=9 , min_val=0         , max_val=511       , fpga_update=False, signed=False, group="lia"            , desc="ADPLL status: [loc_ext,out_ext,n_reacq(3),state(2),ref_lost,locked]")
 m.add( name="lock_pll_ftw_hi"    , fpga_reg="pll_ftw"       , val=0    , rw=False, nbits=16, min_val=0         , max_val=65535     , fpga_update=False, signed=False, group="lia"            , desc="pll_ftw[31:16] (measured f = pll_ftw*125e6/2^32)")
 m.add( name="lock_pll_ftw_lo"    , fpga_reg="pll_ftw"       , val=0    , rw=False, nbits=16, min_val=0         , max_val=65535     , fpga_update=False, signed=False, group="lia"            , desc="pll_ftw[15:0]")
 # one bus read of pll_ftw for both halves (lock_pll_ftw_rd, src/lock.c), so that hi and lo are of the same value

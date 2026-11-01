@@ -111,12 +111,23 @@ check('status 50: NO REF, MEAS, re-acq 3', /NO REF/.test(t50) && /MEAS/.test(t50
 // period for Reset zoom / Ext Trig ref. period
 const M = get('modPeriodCycles');
 check('internal: 2^32/1704352 cycles', Math.abs(M({ lock_ref_sw: 0, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416 }) - 2520.0001) < 1e-3);
-check('external after the first lock (out_ext): ADPLL ftw', M({ lock_ref_sw: 2, lock_pll_status: 141, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 16, lock_pll_ftw_lo: 0 }) === 4096);
+check('external after the first lock (loc_ext, output internal: 269): ADPLL ftw', M({ lock_ref_sw: 2, lock_pll_status: 269, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 16, lock_pll_ftw_lo: 0 }) === 4096);
 check('external before the first lock: internal DDS', Math.abs(M({ lock_ref_sw: 1, lock_pll_status: 0, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) - 2520.0001) < 1e-3);
-check('external locked with ftw 0 (not possible): 0', M({ lock_ref_sw: 1, lock_pll_status: 141, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) === 0);
-const t141 = T({ lock_pll_status: 141, lock_pll_ftw_hi: 52, lock_pll_ftw_lo: 28102, lock_pll_err: 0 });
-check('status 141: output external ref', /output: <b>external ref/.test(t141), t141);
-check('status 13 (rc1 style, bit 7 = 0): output internal DDS until lock', /output: internal DDS until lock/.test(t13), t13);
+check('external locked with ftw 0 (not possible): 0', M({ lock_ref_sw: 1, lock_pll_status: 397, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) === 0);
+// 2.0.0-rc3: output text and warning (lock_ref_out_ext, bits 7 out_ext / 8 loc_ext)
+const P5 = (st, fol) => ({ lock_pll_status: st, lock_ref_out_ext: fol, lock_pll_ftw_hi: 52, lock_pll_ftw_lo: 28102, lock_pll_err: 0 });
+const t397 = T(P5(397, 1));
+check('397, follow on: output external ref, no warning', /output: <b>external ref/.test(t397) && !/lia-warn/.test(t397), t397);
+const t269 = T(P5(269, 0));
+check('269, follow off: output internal DDS (forced), no warning', /output: internal DDS \(forced\)/.test(t269) && !/lia-warn/.test(t269), t269);
+const t0f = T(P5(0, 1));
+check('0, follow on: output internal DDS until lock', /output: internal DDS until lock/.test(t0f) && !/lia-warn/.test(t0f), t0f);
+const tw1 = T(P5(256 + 128 + 2, 1));
+check('follow on, output external, NO REF (not locked): warning', /lia-warn/.test(tw1) && /depend on own output/.test(tw1), tw1);
+const tw2 = T(P5(7 * 16, 1));
+check('follow on, n_reacq saturated (7): warning', /lia-warn/.test(tw2), tw2);
+const tw3 = T(P5(7 * 16, 0));
+check('follow off, n_reacq 7: no warning (output never external)', !/lia-warn/.test(tw3), tw3);
 
 // v2.0.0: holdover values marked (NO REF, or not TRACK)
 check('status 50 (NO REF): f_meas / err dimmed and marked (holdover)', /lia-old/.test(t50) && /\(holdover\)/.test(t50), t50);

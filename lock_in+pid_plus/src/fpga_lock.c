@@ -53,7 +53,8 @@ _Static_assert(offsetof(lock_reg_t, stream_cmd) == 0x188, "lock_reg_t: stream_cm
 _Static_assert(offsetof(lock_reg_t, lia_ftw)    == 0x18C, "lock_reg_t: lia_ftw not at 0x18C");
 _Static_assert(offsetof(lock_reg_t, pll_status) == 0x1B8, "lock_reg_t: pll_status not at 0x1B8");
 _Static_assert(offsetof(lock_reg_t, y_ref)      == 0x1CC, "lock_reg_t: y_ref not at 0x1CC");
-_Static_assert(sizeof(lock_reg_t)               == 0x1D0, "lock_reg_t: size not 0x1D0");
+_Static_assert(offsetof(lock_reg_t, ref_out_ext) == 0x1D0, "lock_reg_t: ref_out_ext not at 0x1D0");   /* 2.0.0-rc3 */
+_Static_assert(sizeof(lock_reg_t)               == 0x1D4, "lock_reg_t: size not 0x1D4");
 
 /** The FPGA register structure (defined in fpga_lock.h) */
 lock_reg_t *g_lock_reg     = NULL;
@@ -197,6 +198,7 @@ void reset_locks(void)
         g_lock_reg->pll_period           =      0;
         g_lock_reg->x_ref                =      0;
         g_lock_reg->y_ref                =      0;
+        g_lock_reg->ref_out_ext          =      0;
     }
 }
 // [FPGARESET DOCK END]

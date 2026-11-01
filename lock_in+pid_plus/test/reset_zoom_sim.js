@@ -253,8 +253,8 @@ run('10 ref. period, ftw 8 (4.295 s, slow: 0.98 T)', { time_range: 1 },
     { lock_trig_sw: 8, lock_lia_ftw_hi: 0, lock_lia_ftw_lo: 8 }, { win_s: [0, 0.98 * 536870912 * 8e-9], dec: 65536, y: V });
 run('11 ref. period, ftw 2^21 raw mode (16.384 us)', { time_range: 7 },
     { lock_trig_sw: 8, lock_lia_ftw_hi: 32, lock_lia_ftw_lo: 0, lock_osc_raw_mode: 1 }, { win_s: [0, 2048 * 8e-9], dec: 1, y: RAW });
-run('11b ref. period, external reference IN1 locked (out_ext, status 141): ftw of the ADPLL 2^20 (32.768 us)', { time_range: 5 },
-    { lock_trig_sw: 8, lock_ref_sw: 2, lock_pll_status: 141, lock_pll_ftw_hi: 16, lock_pll_ftw_lo: 0 }, { win_s: [0, 4096 * 8e-9], dec: 1, y: V });
+run('11b ref. period, external reference IN1 locked (loc_ext, status 269): ftw of the ADPLL 2^20 (32.768 us)', { time_range: 5 },
+    { lock_trig_sw: 8, lock_ref_sw: 2, lock_pll_status: 269, lock_pll_ftw_hi: 16, lock_pll_ftw_lo: 0 }, { win_s: [0, 4096 * 8e-9], dec: 1, y: V });
 run('11c ref. period, external reference not locked yet (2.0.0-rc2: internal DDS until the first lock, 2^20)', { time_range: 1 },
     { lock_trig_sw: 8, lock_ref_sw: 1, lock_pll_status: 0, lock_lia_ftw_hi: 16, lock_lia_ftw_lo: 0, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 },
     { win_s: [0, 4096 * 8e-9], dec: 1, y: V });

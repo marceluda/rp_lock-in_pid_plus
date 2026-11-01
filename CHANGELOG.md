@@ -1,6 +1,28 @@
 # lock_in+pid_plus
 
-## v2.0.0 (2026-10-31, devAgent; candidate v2.0.0-rc2, pending the board test)
+## v2.0.0 (2026-10-31, devAgent; candidate v2.0.0-rc3, pending the board test)
+
+### rc3 (2026-11-01): "Output follows external reference" option (board test of rc2, `reportes/lock-in_pid_plus/2026-11-01_0101_rc2.md`, row 6)
+- With the output following the external reference, on the bench IN1 receives the own output delayed and the ADPLL locks to
+  itself (the frequency drifted from 20 kHz to 160 Hz, `n_reacq` saturated). Approved by the user:
+- New register **`ref_out_ext`** (0x1D0, 1 bit, the first free address after `y_ref`; a hole of a removed register was not
+  reused so that the holes keep reading 0, and `ref_sw` keeps its 2-bit meaning). Page: combobox **Output** in *Lock-in
+  reference*: "internal DDS (always)" (0) / "follows external reference (after lock)" (1).
+  - 0 (**default**): out1/out2 always on the internal DDS; `x_ref`/`y_ref` follow the ADPLL after its first lock (as 0.9.x
+    plus the rc2 wait for the lock). Default 0 because it is safe in any setup: the output can never depend on a reference that
+    comes back from it (self-locking), and it never changes frequency or jumps in phase by itself.
+  - 1: as rc2 (internal DDS until the first lock, then the ADPLL with its holdover).
+- `pll_status` (0x1B8) 9 bits: bit 7 `out_ext` = what goes out (out1/out2 on the ADPLL), bit 8 `loc_ext` = `x_ref`/`y_ref` on the
+  ADPLL. Locked: 269 (Output internal) / 397 (Output follows). Ext Trig "ref. period" (page, `worker.c`) uses `loc_ext`.
+- Page: "output: internal DDS (forced)" / "internal DDS until lock" / "external ref"; with Output = follows, a warning
+  "external output not locking: reference may depend on own output" when the output is external and the ADPLL is not LOCKED,
+  or `n_reacq` is saturated (7).
+- `control_finn.set_reference(src, out_follow=None)`, `get_pll()` with `loc_ext`. `c/lock`: number of entries from the table.
+- `lia_ref_sim`: reset of `ref_out_ext`, 3b with Output follows (no signal: internal, no DC), 4a Output internal after the
+  lock (cos_ref period 2520 clk = internal, x_ref on the ADPLL, Ext Trig period 1250 clk, status 269), 4b Output follows
+  (status 397, as rc2). `lia_ref_ui_sim` 66/66 (texts and warning).
+
+### rc2
 
 ### rc2 (2026-11-01): fixed bug 5 of the board test of rc1 (`reportes/lock-in_pid_plus/2026-11-01_0016_rc1.md`)
 - With `ref_sw` ≠ 0, rc1 drove the output reference from the ADPLL NCO at once, also before any lock: in MEAS its ftw is 0,

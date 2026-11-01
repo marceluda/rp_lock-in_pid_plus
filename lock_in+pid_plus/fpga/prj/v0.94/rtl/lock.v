@@ -66,7 +66,7 @@ module lock(
     wire signed [14-1:0] oscA,oscB;
 
     // lia --------------------------
-    reg                  pll_reset;
+    reg                  pll_reset,ref_out_ext;
     reg         [ 2-1:0] ref_sw;
     reg         [ 5-1:0] pll_kp_sh,pll_ki_sh;
     reg         [ 8-1:0] pll_blank;
@@ -76,7 +76,7 @@ module lock(
     reg         [15-1:0] pll_lock_thr;
     reg         [32-1:0] lia_ftw;
     reg  signed [16-1:0] pll_phase_off;
-    wire        [ 8-1:0] pll_status;
+    wire        [ 9-1:0] pll_status;
     wire        [24-1:0] pll_period;
     wire        [32-1:0] pll_ftw;
     wire signed [14-1:0] x_ref,y_ref;
@@ -240,7 +240,7 @@ module lock(
     reg  signed [16-1:0] pll_err_rd;
     reg         [32-1:0] pll_ftw_rd;
     reg         [24-1:0] pll_period_rd;
-    reg         [ 8-1:0] pll_status_rd;
+    reg         [ 9-1:0] pll_status_rd;
     reg  signed [32-1:0] error_mean_rd,error_std_rd;
     reg         [16-1:0] lock_status_rd;
     wire        [50-1:0] cnt_next;
@@ -614,6 +614,7 @@ module lock(
         .ref_sw        ( ref_sw          ),
         .ref_hyst      ( ref_hyst        ),
         .pll_reset     ( pll_reset       ),
+        .out_follow    ( ref_out_ext     ),   // 2.0.0-rc3
         .pll_kp_sh     ( pll_kp_sh       ),
         .pll_ki_sh     ( pll_ki_sh       ),
         .pll_phase_off ( pll_phase_off   ),
@@ -1091,6 +1092,7 @@ module lock(
         pll_lat_comp           <=  10'd152   ; // ADPLL latency compensation (clk, 4 fractional bits; 152 = 9.5 clk)
         pll_lock_thr           <=  15'd1024  ; // ADPLL lock threshold of |phase error| (65536 = 360 deg)
         pll_blank              <=   8'd32    ; // ADPLL blanking of the reference after each change (clk)
+        ref_out_ext            <=   1'd0     ; // 1: the output reference (out1/out2) follows the external reference after the lock of the ADPLL; 0: always the internal DDS
     end else begin
         if (sys_wen) begin
             if (sys_addr[19:0]==20'h00000)  oscA_sw               <=  sys_wdata[ 5-1: 0] ; // switch for muxer oscA
@@ -1189,12 +1191,13 @@ module lock(
             if (sys_addr[19:0]==20'h001AC)  pll_lat_comp          <=  sys_wdata[10-1: 0] ; // ADPLL latency compensation (clk, 4 fractional bits; 152 = 9.5 clk)
             if (sys_addr[19:0]==20'h001B0)  pll_lock_thr          <=  sys_wdata[15-1: 0] ; // ADPLL lock threshold of |phase error| (65536 = 360 deg)
             if (sys_addr[19:0]==20'h001B4)  pll_blank             <=  sys_wdata[ 8-1: 0] ; // ADPLL blanking of the reference after each change (clk)
-          //if (sys_addr[19:0]==20'h001B8)  pll_status            <=  sys_wdata[ 8-1: 0] ; // ADPLL status: [out_ext,n_reacq(3),state(2),ref_lost,locked]; out_ext: oscillators on the ADPLL (after its first lock)
+          //if (sys_addr[19:0]==20'h001B8)  pll_status            <=  sys_wdata[ 9-1: 0] ; // ADPLL status: [loc_ext,out_ext,n_reacq(3),state(2),ref_lost,locked]; loc_ext: x_ref/y_ref on the ADPLL (after its first lock); out_ext: also out1/out2 (ref_out_ext)
           //if (sys_addr[19:0]==20'h001BC)  pll_ftw               <=  sys_wdata[32-1: 0] ; // ADPLL measured frequency: f = pll_ftw*125e6/2^32
           //if (sys_addr[19:0]==20'h001C0)  pll_err               <=  sys_wdata[16-1: 0] ; // ADPLL phase error of the last edge (65536 = 360 deg)
           //if (sys_addr[19:0]==20'h001C4)  pll_period            <=  sys_wdata[24-1: 0] ; // ADPLL measured period (clk)
           //if (sys_addr[19:0]==20'h001C8)  x_ref                 <=  sys_wdata[14-1: 0] ; // local oscillator in phase (demodulation of X)
           //if (sys_addr[19:0]==20'h001CC)  y_ref                 <=  sys_wdata[14-1: 0] ; // local oscillator in quadrature (demodulation of Y)
+            if (sys_addr[19:0]==20'h001D0)  ref_out_ext           <= |sys_wdata[32-1: 0] ; // 1: the output reference (out1/out2) follows the external reference after the lock of the ADPLL; 0: always the internal DDS
         end
     end
     //---------------------------------------------------------------------------------
@@ -1312,12 +1315,13 @@ module lock(
                 20'h001AC : sys_rdata <= {  22'b0                   ,     pll_lat_comp  }; // ADPLL latency compensation (clk, 4 fractional bits; 152 = 9.5 clk)
                 20'h001B0 : sys_rdata <= {  17'b0                   ,     pll_lock_thr  }; // ADPLL lock threshold of |phase error| (65536 = 360 deg)
                 20'h001B4 : sys_rdata <= {  24'b0                   ,        pll_blank  }; // ADPLL blanking of the reference after each change (clk)
-                20'h001B8 : sys_rdata <= {  24'b0                   ,    pll_status_rd  }; // ADPLL status: [out_ext,n_reacq(3),state(2),ref_lost,locked]; out_ext: oscillators on the ADPLL (after its first lock)
+                20'h001B8 : sys_rdata <= {  23'b0                   ,    pll_status_rd  }; // ADPLL status: [loc_ext,out_ext,n_reacq(3),state(2),ref_lost,locked]; loc_ext: x_ref/y_ref on the ADPLL (after its first lock); out_ext: also out1/out2 (ref_out_ext)
                 20'h001BC : sys_rdata <=                                    pll_ftw_rd   ; // ADPLL measured frequency: f = pll_ftw*125e6/2^32
                 20'h001C0 : sys_rdata <= {  {16{pll_err_rd[15]}}    ,       pll_err_rd  }; // ADPLL phase error of the last edge (65536 = 360 deg)
                 20'h001C4 : sys_rdata <= {   8'b0                   ,    pll_period_rd  }; // ADPLL measured period (clk)
                 20'h001C8 : sys_rdata <= {  {18{x_ref_rd[13]}}      ,         x_ref_rd  }; // local oscillator in phase (demodulation of X)
                 20'h001CC : sys_rdata <= {  {18{y_ref_rd[13]}}      ,         y_ref_rd  }; // local oscillator in quadrature (demodulation of Y)
+                20'h001D0 : sys_rdata <= {  31'b0                   ,      ref_out_ext  }; // 1: the output reference (out1/out2) follows the external reference after the lock of the ADPLL; 0: always the internal DDS
                 default   : sys_rdata <=  32'h0        ;
             endcase
         end

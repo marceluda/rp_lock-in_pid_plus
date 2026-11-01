@@ -1314,27 +1314,32 @@ class RedPitayaApp():
         ftw = int(round( freq * 2**32 * TICK ))
         return self.set_freq( min(2**31, max(0, ftw)) )
 
-    def set_reference(self, src='internal'):
+    def set_reference(self, src='internal', out_follow=None):
         """
         Source of the reference of the demodulation (ref_sw): 0 'internal' (the DDS), 1 'DIO0_P' (trigger pin),
         2 'IN1', 3 'IN2' (comparator with hysteresis ref_hyst). With an external one the ADPLL locks to its rising
-        edges and, after its first lock, drives x_ref / y_ref and (v2.0.0) the output reference (mod_out1 cos /
-        mod_out2 sin); until then they run on the internal DDS.
+        edges and, after its first lock, drives x_ref / y_ref (until then they run on the internal DDS).
+            out_follow : None keeps it; True: the output reference (mod_out1 cos / mod_out2 sin) follows the external
+                         one too, after the lock (ref_out_ext = 1); False: out1/out2 always on the internal DDS (default,
+                         safe when the reference comes back from the own output)
         Returns the label set.
         """
+        if out_follow is not None:
+            self.lock.ref_out_ext = 1 if out_follow else 0
         val = self.lock.set('ref_sw', src)
         return reg_labels['ref_sw'].get(val, val)
 
     def get_pll(self):
         """
         State of the ADPLL: dict with locked, ref_lost, state ('MEAS','DIV','ALIGN','TRACK'), n_reacq,
-        out_ext (the oscillators follow the ADPLL: after its first lock; before it, the internal DDS),
+        loc_ext (x_ref / y_ref follow the ADPLL: after its first lock; before it, the internal DDS),
+        out_ext (out1 / out2 follow it too: only with ref_out_ext = 1, see set_reference()),
         f (measured frequency [Hz]), period (clk), err_deg (phase error of the last edge).
         """
         r  = self.lock.get(['pll_status','pll_ftw','pll_err','pll_period'])
         st = r['pll_status']
         return { 'locked': bool(st & 1), 'ref_lost': bool((st >> 1) & 1),
-                 'state': ['MEAS','DIV','ALIGN','TRACK'][(st >> 2) & 3], 'n_reacq': (st >> 4) & 7, 'out_ext': bool((st >> 7) & 1),
+                 'state': ['MEAS','DIV','ALIGN','TRACK'][(st >> 2) & 3], 'n_reacq': (st >> 4) & 7, 'out_ext': bool((st >> 7) & 1), 'loc_ext': bool((st >> 8) & 1),
                  'f': r['pll_ftw'] / 2**32 / TICK, 'period': r['pll_period'], 'err_deg': r['pll_err'] / 65536 * 360 }
 
     def set_modulation_amplitud(self,val,ch='out1'):

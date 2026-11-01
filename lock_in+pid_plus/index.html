@@ -325,7 +325,7 @@
                        'lock_rl_signal_sw,lock_rl_signal_threshold,lock_rl_error_enable,lock_rl_signal_enable,lock_rl_reset,lock_sf_jumpA,'+
                        'lock_sf_jumpB,lock_sf_start,lock_sf_AfrzO,lock_sf_AfrzI,lock_sf_BfrzO,lock_sf_BfrzI,lock_signal_sw,lock_sg_amp0,'+
                        'lock_lpf_F0_tau,lock_lpf_F0_order,lock_error_sw,lock_error_offset,lock_mod_out1,lock_mod_out2,'+
-                       'lock_lia_ftw_hi,lock_lia_ftw_lo,lock_lia_phase,lock_ref_sw,lock_ref_hyst,lock_pll_kp_sh,lock_pll_ki_sh,'+
+                       'lock_lia_ftw_hi,lock_lia_ftw_lo,lock_lia_phase,lock_ref_sw,lock_ref_out_ext,lock_ref_hyst,lock_pll_kp_sh,lock_pll_ki_sh,'+
                        'lock_pll_phase_off,lock_pll_lat_comp,lock_pll_lock_thr,lock_pll_blank,'+
                        'lock_ramp_step,lock_ramp_low_lim,lock_ramp_hig_lim,lock_ramp_reset,lock_ramp_enable,'+
                        'lock_ramp_direction,lock_ramp_sawtooth,lock_ramp_B_factor,lock_read_ctrl,lock_pidA_sw,lock_pidA_PSR,lock_pidA_ISR,'+
@@ -1569,7 +1569,7 @@
 
     // Switches
     var switches=['#lock_oscA_sw','#lock_oscB_sw','#lock_trig_sw','#lock_out1_sw','#lock_out2_sw','#lock_lock_trig_sw','#lock_rl_signal_sw',
-                  '#lock_signal_sw','#lock_sg_amp0','#lock_lpf_F0_tau','#lock_lpf_F0_order','#lock_ref_sw',
+                  '#lock_signal_sw','#lock_sg_amp0','#lock_lpf_F0_tau','#lock_lpf_F0_order','#lock_ref_sw','#lock_ref_out_ext',
                   '#lock_error_sw','#lock_read_ctrl','#lock_pidA_sw','#lock_pidA_PSR','#lock_pidA_ISR','#lock_pidA_DSR','#lock_pidA_SAT',
                   '#lock_pidB_sw','#lock_pidB_PSR','#lock_pidB_ISR','#lock_pidB_DSR','#lock_pidB_SAT','#lock_stream_rate','#lock_ctrl_aux_trig_type'];
     for(ii in switches)
@@ -2361,8 +2361,15 @@
                    vals + ' (holdover)</span>';
     txt += '&nbsp;' + vals;
     txt += ' | ' + lia_pll_states[state] + (nre ? ' | re-acq&nbsp;' + nre : '');
-    // 2.0.0-rc2: bit 7 out_ext = the oscillators (output reference and x_ref / y_ref) follow the ADPLL, after its first lock
-    txt += ' | output: ' + (((st >> 7) & 1) ? '<b>external ref</b>' : 'internal DDS until lock');
+    // 2.0.0-rc3: bit 8 loc_ext = x_ref / y_ref follow the ADPLL (after its first lock); bit 7 out_ext = the output reference
+    // (out1 / out2) too, only with "Output follows external reference" (lock_ref_out_ext = 1)
+    var out_ext = (st >> 7) & 1, follow = Math.round(Number(p.lock_ref_out_ext)) == 1;
+    txt += ' | output: ' + (out_ext ? '<b>external ref</b>' : (follow ? 'internal DDS until lock' : 'internal DDS (forced)'));
+    // warning: with the output on the external reference the ADPLL does not stay locked or re-acquires all the time
+    // (n_reacq saturated): the reference may come back from the own output (testAgent rc2, IN1 = OUT1 through the system)
+    if(follow && ((out_ext && !locked) || nre >= 7))
+      txt += '<br><span class="label label-danger lia-warn">external output not locking: reference may depend on own output' +
+             ' (set Output to internal DDS)</span>';
     return txt;
   }
 
@@ -3317,8 +3324,8 @@
   // cycles (8 ns): 2^32/ftw, with the ftw of the internal DDS (lock_ref_sw = 0, or external before the first lock) or the
   // one measured by the ADPLL (external reference, after its first lock). 0 if unknown. Same as rp_osc_ext_trig_period_s() of src/worker.c.
   function modPeriodCycles(p) {
-    // 2.0.0-rc2: the local oscillator follows the ADPLL only after its first lock (bit 7 of lock_pll_status, out_ext)
-    var ext = Math.round(Number(p.lock_ref_sw)) > 0 && ((Math.round(Number(p.lock_pll_status)) >> 7) & 1) == 1;
+    // 2.0.0-rc3: the local oscillator follows the ADPLL only after its first lock (bit 8 of lock_pll_status, loc_ext)
+    var ext = Math.round(Number(p.lock_ref_sw)) > 0 && ((Math.round(Number(p.lock_pll_status)) >> 8) & 1) == 1;
     var hi = Number(ext ? p.lock_pll_ftw_hi : p.lock_lia_ftw_hi), lo = Number(ext ? p.lock_pll_ftw_lo : p.lock_lia_ftw_lo);
     if(!isFinite(hi) || !isFinite(lo)) return 0;
     var ftw = (Math.round(hi) & 0xffff) * 65536 + (Math.round(lo) & 0xffff);
@@ -4638,7 +4645,7 @@
     if ( $.inArray( param_name, [ 'lock_pidA_PSR', 'lock_pidA_ISR', 'lock_pidA_DSR', 'lock_pidA_SAT' ] )>-1 ) lock_pidA_update() ;
     if ( $.inArray( param_name, [ 'lock_pidB_PSR', 'lock_pidB_ISR', 'lock_pidB_DSR', 'lock_pidB_SAT' ] )>-1 ) lock_pidB_update() ;
     if ( $.inArray( param_name, [ 'lock_lpf_F0_tau', 'lock_lpf_F0_order' ] )>-1 ) lpf_update();
-    if ( param_name == 'lock_ref_sw' ) lia_ref_update();
+    if ( param_name == 'lock_ref_sw' || param_name == 'lock_ref_out_ext' ) lia_ref_update();
 
     // v2.3.24: Ext Trig before this change (the rule below applies only to a new value)
     var ext_prev = (param_name == 'lock_trig_sw' && params.local ? Number(params.local.lock_trig_sw) : null);
@@ -4998,6 +5005,7 @@
     $('#lock_lpf_F0_tau'        ).val(params.original.lock_lpf_F0_tau           );
     $('#lock_lpf_F0_order'      ).val(params.original.lock_lpf_F0_order         );
     $('#lock_ref_sw'            ).val(params.original.lock_ref_sw               );
+    $('#lock_ref_out_ext'       ).val(params.original.lock_ref_out_ext          );
     $('#lock_error_sw'          ).val(params.original.lock_error_sw             );
     $('#lock_read_ctrl'         ).val(params.original.lock_read_ctrl            );
     $('#lock_pidA_sw'           ).val(params.original.lock_pidA_sw              );
@@ -7540,7 +7548,7 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_ref_sw" class="col-xs-4 control-label" title="Reference of the demodulation (local oscillators X / Y). Internal: the DDS above. External: the ADPLL locks to the rising edges of the DIO0_P pin (ext. trigger) or of IN1 / IN2 (comparator with hysteresis). With an external reference, once the ADPLL has locked (until then everything runs on the internal DDS above), the output reference (out1 cos / out2 sin of Modulation) also follows the ADPLL (fixed phase to the reference, not moved by Demod. phase); without the reference (NO REF) it keeps the holdover frequency">Reference:</label>
+                          <label for="lock_ref_sw" class="col-xs-4 control-label" title="Reference of the demodulation (local oscillators X / Y). Internal: the DDS above. External: the ADPLL locks to the rising edges of the DIO0_P pin (ext. trigger) or of IN1 / IN2 (comparator with hysteresis). With an external reference, once the ADPLL has locked (until then everything runs on the internal DDS above), x_ref / y_ref follow the ADPLL; the output reference (out1 cos / out2 sin of Modulation) too only with Output = follows external reference (fixed phase to the reference, not moved by Demod. phase); without the reference (NO REF) it keeps the holdover frequency">Reference:</label>
                           <div class="col-xs-8">
                             <select id="lock_ref_sw" class="form-control">
                               <option  value="0" selected="selected">internal (DDS)</option>
@@ -7551,6 +7559,19 @@
                           </div>
                           <div class="col-xs-12 col-sm-12 text-center">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_status_text"></div>
+                          </div>
+                        </div>
+                      </form>
+                    </div>
+                    <div class="panel-group col-xs-12 col-sm-12 col-md-12">
+                      <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
+                        <div class="form-group">
+                          <label for="lock_ref_out_ext" class="col-xs-4 control-label" title="Output follows external reference: what Modulation adds to out1 (cos) / out2 (sin). internal DDS: always the DDS above (safe in any setup). follows external: after the lock of the ADPLL, the external reference regenerated (do not use it if the reference comes back from the own output: the ADPLL would lock to itself)">Output:</label>
+                          <div class="col-xs-8">
+                            <select id="lock_ref_out_ext" class="form-control">
+                              <option  value="0" selected="selected">internal DDS (always)</option>
+                              <option  value="1">follows external reference (after lock)</option>
+                            </select>
                           </div>
                         </div>
                       </form>

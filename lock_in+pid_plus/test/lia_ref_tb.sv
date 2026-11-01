@@ -15,6 +15,9 @@
 //     local oscillator.
 //  v2.0.0-rc2: 3b. external reference IN1 selected but without signal: the ADPLL never locks, out_ext (bit 7 of
 //     pll_status) stays 0 and the output reference / x_ref keep running on the internal DDS (no DC on out1).
+//  v2.0.0-rc3: ref_out_ext (0x1D0, "Output follows external reference"), pll_status bit 7 out_ext, bit 8 loc_ext.
+//     3b runs with ref_out_ext = 1 (worst case); 4a: ref_out_ext = 0 (default): x_ref follows the ADPLL, out1/cos_ref
+//     stay on the internal DDS (status 269); 4b: ref_out_ext = 1: cos_ref follows IN1 (status 397).
 //  v2.0.0: 4b. with the external reference IN1 the output reference follows the ADPLL: cos_ref has the period of
 //     IN1, cos_ref = x_ref with lia_phase 0, out1 = cos_ref (mod_out1 8191), and its phase to IN1 does not move
 //     with lia_phase (only x_ref/y_ref move); sin_ref = cos_ref - 90 deg.
@@ -163,6 +166,7 @@ module lia_ref_tb;
         expect_rd(20'h001AC, 32'd152,     "pll_lat_comp reset");
         expect_rd(20'h001B0, 32'd1024,    "pll_lock_thr reset");
         expect_rd(20'h001B4, 32'd32,      "pll_blank reset");
+        expect_rd(20'h001D0, 32'd0,       "ref_out_ext reset (0: output always internal)");
         expect_rd(20'h00058, 32'd0, "hole sg_amp1");
         expect_rd(20'h00070, 32'd0, "hole lpf_F3");
         expect_rd(20'h00090, 32'd0, "hole gen_mod_phase");
@@ -209,18 +213,20 @@ module lia_ref_tb;
 
         $display("== 3b. external reference IN1 selected, no signal on IN1 (v2.0.0-rc2)");
         f_in1 = 0.0;
+        wr(20'h001D0, 32'd1);          // ref_out_ext = 1 (worst case: the output may follow the ADPLL)
         wr(20'h00194, 32'd2);          // ref_sw = IN1, in1 = 0
         waitclk(30000);
         rd(20'h001B8, st);
         mon_start; waitclk(12600); mon = 1'b0;
         $display("  pll_status %0d, cos_ref max %0d min %0d, period %0.3f clk, out1 max %0d, x_ref != cos_ref %0d",
                  st, max_cos, min_cos, (nper>0) ? 1.0*period_sum/nper : 0.0, max_out1, diff_xc);
-        check("not locked, out_ext (bit 7) = 0", st[0] == 1'b0 && st[7] == 1'b0);
+        check("not locked, out_ext (bit 7) = 0, loc_ext (bit 8) = 0", st[0] == 1'b0 && st[7] == 1'b0 && st[8] == 1'b0);
         check("cos_ref on the internal DDS: period 2520 clk, +-4095 (no DC)", nper > 3 && (1.0*period_sum/nper) > 2519.5 &&
               (1.0*period_sum/nper) < 2520.5 && max_cos == 4095 && min_cos <= -4094);
         check("out1 modulated (mod_out1 8191), x_ref = cos_ref", max_out1 >= 4093 && diff_xc == 0);
 
-        $display("== 4. external reference IN1, sine 100 kHz, amplitude 4000");
+        $display("== 4. external reference IN1, sine 100 kHz, amplitude 4000, ref_out_ext = 0");
+        wr(20'h001D0, 32'd0);          // ref_out_ext = 0 (default)
         f_in1 = 100000.0;
         wr(20'h0004C, 32'd0);          // signal_sw = in1
         wr(20'h00194, 32'd2);          // ref_sw = IN1
@@ -228,7 +234,7 @@ module lia_ref_tb;
         rd(20'h001B8, st); rd(20'h001BC, ftw);
         fexp = 100000.0 * 4294967296.0 / 125e6; fm = ftw * 125e6 / 4294967296.0;
         $display("  pll_status %0d, pll_ftw %0d (expected %0.1f), f %0.3f Hz", st, ftw, fexp, fm);
-        check("ADPLL locked, oscillators on the ADPLL (status 141: out_ext, TRACK, locked)", st == 141);
+        check("ADPLL locked, x_ref on the ADPLL, output internal (status 269: loc_ext, TRACK, locked)", st == 269);
         check("pll_ftw within 100 ppm", ftw > fexp*(1-1e-4) && ftw < fexp*(1+1e-4));
         rd(20'h001C4, d); $display("  pll_period %0d clk", d);
         check("pll_period 1250 clk", d >= 1249 && d <= 1251);
@@ -240,7 +246,22 @@ module lia_ref_tb;
         check("|phase| < 1.5 deg (lat_comp 152)", ph < 1.5 && ph > -1.5);
         rd(20'h001C0, d); $display("  pll_err %0d (1/65536 cycle)", $signed(d));
 
-        $display("== 4b. output reference with the external reference IN1 (v2.0.0)");
+        $display("== 4a. ref_out_ext = 0: out1 / cos_ref stay on the internal DDS (v2.0.0-rc3)");
+        mon_start; waitclk(12600); mon = 1'b0;
+        $display("  cos_ref period %0.3f clk, x_ref != cos_ref in %0d samples, out1 max %0d",
+                 (nper>0) ? 1.0*period_sum/nper : 0.0, diff_xc, max_out1);
+        check("cos_ref on the internal DDS (period 2520 clk), out1 modulated", nper > 3 && (1.0*period_sum/nper) > 2519.5 &&
+              (1.0*period_sum/nper) < 2520.5 && max_out1 >= 4093);
+        check("x_ref on the ADPLL (differs from cos_ref)", diff_xc > 1000);
+        wr(20'h0000C, 32'd8);  ntrig = 0; waitclk(6000);
+        check("Ext Trig ref. period = period of x_ref (1250 clk)", ntrig >= 3 && trig_per == 1250);
+        wr(20'h0000C, 32'd0);
+
+        $display("== 4b. output reference with the external reference IN1, ref_out_ext = 1 (v2.0.0)");
+        wr(20'h001D0, 32'd1);
+        waitclk(100);
+        rd(20'h001B8, st); $display("  pll_status %0d", st);
+        check("status 397 (loc_ext, out_ext, TRACK, locked)", st == 397);
         mon_start; waitclk(12600); mon = 1'b0;
         d0 = (nd > 0) ? 1.0*dsum/nd : -1.0;
         $display("  cos_ref period %0.3f clk, x_ref != cos_ref in %0d samples, out1 max %0d, in1 -> cos_ref %0.2f clk, cos_ref -> sin_ref %0.2f clk",
@@ -266,7 +287,7 @@ module lia_ref_tb;
         rd(20'h001B8, st); rd(20'h001BC, ftw);
         fexp = 20000.0 * 4294967296.0 / 125e6; fm = ftw * 125e6 / 4294967296.0;
         $display("  pll_status %0d, pll_ftw %0d (expected %0.1f), f %0.3f Hz", st, ftw, fexp, fm);
-        check("ADPLL locked on the pin, out_ext again after the change of ref_sw (status 141)", st == 141);
+        check("ADPLL locked on the pin, loc_ext/out_ext again after the change of ref_sw (status 397)", st == 397);
         check("pll_ftw within 100 ppm", ftw > fexp*(1-1e-4) && ftw < fexp*(1+1e-4));
         $display("  Ext Trig 'reference period' with the external reference");
         wr(20'h0000C, 32'd8);  ntrig = 0; waitclk(20000);
@@ -278,7 +299,8 @@ module lia_ref_tb;
         f_pin = 0.0;
         wr(20'h00194, 32'd0); wr(20'h0019C, 32'd1); waitclk(10);
         rd(20'h001BC, ftw); $display("  pll_ftw after reset %0d", ftw);
-        rd(20'h001B8, st); check("ref_sw = 0: out_ext = 0", st[7] == 1'b0);
+        rd(20'h001B8, st); check("ref_sw = 0: out_ext = 0, loc_ext = 0", st[7] == 1'b0 && st[8] == 1'b0);
+        wr(20'h001D0, 32'd0);
         check("pll_reset clears the ADPLL (ftw 0)", ftw == 0);
         wr(20'h0019C, 32'd0);
 

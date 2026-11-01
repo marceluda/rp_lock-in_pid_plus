@@ -170,7 +170,8 @@ The 28-bit outputs scale as `X_28 ≈ A · 2^11`, where `A` is the amplitude (in
 output reference (DDS, ±4095); `X_28` / `Y_28` are demodulated with `x_ref` / `y_ref`. Since v2.0.0, with `ref_sw` ≠ 0 the output reference
 `cos_ref` / `sin_ref` (Modulation on out1 / out2) also takes the phase of the ADPLL (fixed phase to the external reference,
 not moved by `lia_phase`; in NO REF it keeps the holdover frequency). Since 2.0.0-rc2 only after the first lock of the
-ADPLL (`out_ext`, bit 7 of `pll_status`): until then the output reference and `x_ref` / `y_ref` run on the internal DDS.
+ADPLL (`loc_ext`, bit 8 of `pll_status`): until then `x_ref` / `y_ref` run on the internal DDS; since rc3 the output reference
+follows only with `ref_out_ext` = 1 (default 0: out1/out2 always on the internal DDS).
 
 | Offset | Name | Bits | R/W | Reset | Description |
 |---|---|---|---|---|---|
@@ -185,12 +186,13 @@ ADPLL (`out_ext`, bit 7 of `pll_status`): until then the output reference and `x
 | 0x1AC | `pll_lat_comp` | 10 u | RW | 152 | latency compensated, clk with 4 fractional bits (9.5 clk) |
 | 0x1B0 | `pll_lock_thr` | 15 u | RW | 1024 | lock threshold of \|phase error\| (65536 = 360°) |
 | 0x1B4 | `pll_blank` | 8 u | RW | 32 | blanking of the reference after each change (clk) |
-| 0x1B8 | `pll_status` | 8 u | R | — | {out_ext, n_reacq[2:0], state[1:0] (0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK), ref_lost, locked}; out_ext (2.0.0-rc2): the oscillators follow the ADPLL (set at its first lock, cleared by rst / pll_reset / a change of ref_sw); locked = 141 (13 + out_ext) |
+| 0x1B8 | `pll_status` | 9 u | R | — | {loc_ext, out_ext, n_reacq[2:0], state[1:0] (0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK), ref_lost, locked}; loc_ext (bit 8): x_ref/y_ref follow the ADPLL (set at its first lock, cleared by rst / pll_reset / a change of ref_sw); out_ext (bit 7): out1/out2 too (loc_ext & ref_out_ext); locked = 269 (Output internal) / 397 (Output follows) |
 | 0x1BC | `pll_ftw` | 32 u | R | — | measured frequency: f = ftw·125e6/2^32 |
 | 0x1C0 | `pll_err` | 16 s | R | — | phase error of the last edge (65536 = 360°) |
 | 0x1C4 | `pll_period` | 24 u | R | — | measured period (clk) |
 | 0x1C8 | `x_ref` | 14 s | R | — | local oscillator in phase |
 | 0x1CC | `y_ref` | 14 s | R | — | local oscillator in quadrature |
+| 0x1D0 | `ref_out_ext` | 1 | RW | 0 | (2.0.0-rc3) 1: out1/out2 (cos_ref/sin_ref) follow the external reference after the lock; 0: always the internal DDS |
 
 Selectors that changed: scope (oscA_sw/oscB_sw) 14 `x_ref`, 15 `y_ref`, 16 binary external reference (±8191), 19 ADPLL
 error/4 (±8192 = ±180°), 20 ADPLL locked (±8191), 21 0; out1_sw/out2_sw 5 `x_ref`, 6 `y_ref`, 7 binary reference;

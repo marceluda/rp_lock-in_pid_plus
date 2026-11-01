@@ -13,7 +13,9 @@ What changes with respect to `lock_in+pid_harmonic`:
 - **Three oscillators** (`fpga/prj/v0.94/rtl/lock/lia_ref.v`): (a) the output reference, `cos_ref` / `sin_ref`, added
   to out1 / out2 with *Modulation* (`mod_out1` / `mod_out2`, as before); (b) the local oscillator in phase `x_ref`
   (demodulation of X) and (c) in quadrature `y_ref` (Y), with a demodulation phase `lia_phase` (new).
-- **External reference.** *Reference*: internal (the DDS), the DIO0_P pin (external trigger), IN1 or IN2 (comparator
+- **External reference.** (Output option, 2.0.0-rc3: by default out1/out2 stay on the internal DDS; "follows external
+  reference" makes them follow the ADPLL as described below.)
+- **External reference (details).** *Reference*: internal (the DDS), the DIO0_P pin (external trigger), IN1 or IN2 (comparator
   with hysteresis). With an external one the ADPLL of `pruebas/DDS` (`adpll*.v`) locks to its rising edges and
   generates `x_ref` / `y_ref`; the page shows its state (LOCKED / NO REF / MEAS…, measured frequency, phase error).
   The output reference (Modulation on out1 / out2) follows the external reference too: cos on out1, sin on out2, with a
