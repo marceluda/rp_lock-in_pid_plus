@@ -141,9 +141,15 @@ module lia_ref (
     // NO REF / re-acquisition (holdover frequency of the ADPLL, phase jump at the next ALIGN).
     reg           loc_ext  = 1'b0 ;
     reg  [ 2-1:0] ref_sw_d = 2'd0 ;
+    // 2.0.0-rc4 (bug 7 of the board test of rc3): a change of the source also RESETS the ADPLL (1 clk). Before, only
+    // loc_ext was cleared, and the next clock it was set again by the lock of the previous source (pll_st[0] still 1),
+    // with n_reacq kept: x_ref/y_ref (and out1/out2 with ref_out_ext) stayed on the old holdover frequency. Now, after
+    // any change of ref_sw, everything runs on the internal DDS until a NEW lock of the new source, with n_reacq = 0
+    // (the reset of adpll.v clears acc, ftw, the FSM (MEAS), locked and n_reacq; the holdover of the old source is lost).
+    wire          sw_chg   = (ref_sw != ref_sw_d) ;
     always @(posedge clk) begin
         ref_sw_d <= ref_sw ;
-        if (rst | pll_reset | ~ext | (ref_sw != ref_sw_d))
+        if (rst | pll_reset | ~ext | sw_chg)
             loc_ext <= 1'b0 ;
         else if (pll_st[0])
             loc_ext <= 1'b1 ;
@@ -152,7 +158,7 @@ module lia_ref (
 
     adpll #(.PW(24)) u_pll (
         .clk        ( clk              ),
-        .reset      ( rst | pll_reset  ),
+        .reset      ( rst | pll_reset | sw_chg ),
         .en         ( ext              ),
         .ref_in     ( ref_bin          ),
         .kp_sh      ( pll_kp_sh        ),

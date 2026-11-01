@@ -179,7 +179,7 @@ follows only with `ref_out_ext` = 1 (default 0: out1/out2 always on the internal
 | 0x190 | `lia_phase` | 14 u | RW | 0 | phase of x_ref / y_ref (16384 = 360°) |
 | 0x194 | `ref_sw` | 2 u | RW | 0 | reference of x_ref / y_ref: 0 internal DDS, 1 DIO0_P, 2 IN1, 3 IN2 (ADPLL) |
 | 0x198 | `ref_hyst` | 13 u | RW | 40 | hysteresis of the IN1/IN2 comparator (up at x ≥ 0, down at x < −hyst) |
-| 0x19C | `pll_reset` | 1 | RW | 0 | ADPLL reset |
+| 0x19C | `pll_reset` | 1 | RW | 0 | ADPLL reset (since 2.0.0-rc4 a change of `ref_sw` also resets it for one clock) |
 | 0x1A0 | `pll_kp_sh` | 5 u | RW | 3 | kp = 2^−kp_sh |
 | 0x1A4 | `pll_ki_sh` | 5 u | RW | 8 | ki = 2^−ki_sh (critical: 2·kp_sh+2) |
 | 0x1A8 | `pll_phase_off` | 16 s | RW | −16384 | phase of the NCO at the rising edge (65536 = 360°) |

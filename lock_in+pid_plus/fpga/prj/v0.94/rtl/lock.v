@@ -166,6 +166,7 @@ module lock(
     // lock_in+pid_plus: binary external reference and its scope views (lia_ref)
     wire                 ref_bin;
     wire signed [14-1:0] ref_bin_osc,pll_lock_osc,pll_err_osc;
+    reg  signed [14-1:0] cos_ref_m = 14'sd0, sin_ref_m = 14'sd0, x_ref_m = 14'sd0 ;   // 2.0.0-rc4, see i_lia_ref
     //wire                 ramp_direction_out;
 
     wire  signed [15-1:0] out1_plus,out2_plus;
@@ -555,9 +556,9 @@ module lock(
         .in0  ( in1 ), // in0
         .in1  ( in2 ), // in1
         .in2  ( in1_m_in2[14-1:0] ), // in1-in2
-        .in3  ( cos_ref ), // in3
-        .in4  ( sin_ref ), // in4
-        .in5  ( x_ref  ), // in5   lock_in+pid_plus (was cos_1f)
+        .in3  ( cos_ref_m ), // in3   2.0.0-rc4: registered copy (see cos_ref_m)
+        .in4  ( sin_ref_m ), // in4
+        .in5  ( x_ref_m   ), // in5   lock_in+pid_plus (was cos_1f)
         .in6  ( aux_A ), // in6
         .in7  ( ramp_A ), // in7
         // output
@@ -632,6 +633,17 @@ module lock(
         .pll_period    ( pll_period      ),
         .pll_status    ( pll_status      )
     );
+
+    // 2.0.0-rc4: registered copies of the references for the selectors of signal_i (in3/4/5) and of the PID inputs
+    // (in13/14) only. The path DDS_mem (DSP) -> signal_i mux -> PID mux -> multiplier of the PID (DSP input without
+    // register, inherited) had -0.032 ns in a build (+0.330 in another): with these registers it starts next to the
+    // muxes. These selections (the reference itself as lock-in input or PID input) come 1 clock (8 ns) later; the
+    // outputs (modulation), the scope and the multipliers of X/Y use the references as before.
+    always @(posedge clk) begin
+        cos_ref_m <= cos_ref ;
+        sin_ref_m <= sin_ref ;
+        x_ref_m   <= x_ref   ;
+    end
 
     // scope / output views: ref_bin and locked as +-8191, phase error / 4 (+-8192 = +-180 deg)
     assign ref_bin_osc  = ref_bin       ? 14'sd8191 : -14'sd8191 ;
@@ -925,7 +937,7 @@ module lock(
         .in6   ( signal_i       ),        .in7   ( ramp_A         ),
         .in8   ( in1_m_in2[14-1:0] ),     .in9   ( in1            ),        .in10  (  in2           ),
         .in11  ( aux_A          ),        .in12  ( aux_B          ),
-        .in13  ( cos_ref         ),       .in14  ( sin_ref        ),
+        .in13  ( cos_ref_m       ),       .in14  ( sin_ref_m      ),   // 2.0.0-rc4: registered copies
         .in15  ( 14'b0         ),
         // output
         .out ( pidA_in  )
@@ -972,7 +984,7 @@ module lock(
         .in6   ( signal_i       ),        .in7   ( ramp_A         ),
         .in8   ( in1_m_in2[14-1:0] ),     .in9   ( in1            ),        .in10  (  in2           ),
         .in11  ( aux_A          ),        .in12  ( aux_B          ),
-        .in13  ( cos_ref         ),       .in14  ( sin_ref        ),
+        .in13  ( cos_ref_m       ),       .in14  ( sin_ref_m      ),   // 2.0.0-rc4: registered copies
         .in15  ( 14'b0         ),
         // output
         .out ( pidB_in  )

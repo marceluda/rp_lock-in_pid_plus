@@ -1,6 +1,28 @@
 # lock_in+pid_plus
 
-## v2.0.0 (2026-10-31, devAgent; candidate v2.0.0-rc3, pending the board test)
+## v2.0.0 (2026-10-31, devAgent; candidate v2.0.0-rc4, pending the board test)
+
+### rc4 (2026-11-01): fixed bug 7 of the board test of rc3 (`reportes/lock-in_pid_plus/2026-11-01_1542_rc3.md`)
+- Changing `ref_sw` (IN1 → DIO0_P / IN2) while locked cleared `loc_ext` / `out_ext` for one clock only: the next clock
+  the lock of the previous source (`locked` of the ADPLL still 1) set them again, and `n_reacq` was kept, so `x_ref`/`y_ref`
+  (and out1/out2 with Output follows) stayed on the old holdover frequency (X/Y beating; "external ref" + warning).
+- `lia_ref.v`: any change of `ref_sw` (`sw_chg` = `ref_sw` ≠ previous clock) also **resets the ADPLL** for one clock
+  (`.reset(rst | pll_reset | sw_chg)`): acc, ftw, FSM (MEAS), `locked` and `n_reacq` to 0; the holdover of the old source is
+  dropped. After any change of source everything runs on the internal DDS until a new lock of the new source.
+- `lia_ref_sim` case 4c: locked on IN1 → DIO0_P (Output follows) / IN2 (Output internal) without signal: `loc_ext` =
+  `out_ext` = 0 on every clock for 40000 clk, not locked, `n_reacq` 0, `x_ref` = `cos_ref` on the internal DDS (2520 clk).
+  With the `lia_ref.v` of rc3 the case fails (loc_ext/out_ext 1 in all 40005 clocks).
+- Timing (`lock.v`): a first rc4 build had −0.032 ns on `cos_ref` (DSP of `DDS_mem`) → signal_i mux → PID input mux →
+  multiplier of PID B (DSP input without register, inherited); rc3 had +0.330 on the same path (placement). Added
+  registered copies `cos_ref_m` / `sin_ref_m` / `x_ref_m` used **only** by the selectors of `signal_i` (3 cos_ref, 4 sin_ref,
+  5 x_ref) and of the PID inputs (13 cos_ref, 14 sin_ref): those diagnostic selections come 1 clock (8 ns) later. The
+  outputs (Modulation), the scope, `x_ref_d`/`y_ref_d` of the X/Y multipliers and the normal inputs (in1, in2, in1−in2…)
+  are unchanged, so the scale and the phase of X/Y with IN1/IN2 are the ones of `_h` / rc3. Side effect: with
+  `signal_i` = cos_ref the signal now reaches the multiplier in the same clock as `x_ref_d` (before, 1 clock earlier), so
+  that self-test gives Y ≈ 0 exactly (sim: Y 524 instead of −20 364, X unchanged within 0.003 %). New logic: from
+  `lia_ref` +0.628 ns, to it +0.284, from the copies +0.719; inherited WNS −0.914 ns (not closed).
+
+### rc3
 
 ### rc3 (2026-11-01): "Output follows external reference" option (board test of rc2, `reportes/lock-in_pid_plus/2026-11-01_0101_rc2.md`, row 6)
 - With the output following the external reference, on the bench IN1 receives the own output delayed and the ADPLL locks to

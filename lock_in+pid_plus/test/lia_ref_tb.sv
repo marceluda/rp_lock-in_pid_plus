@@ -18,6 +18,8 @@
 //  v2.0.0-rc3: ref_out_ext (0x1D0, "Output follows external reference"), pll_status bit 7 out_ext, bit 8 loc_ext.
 //     3b runs with ref_out_ext = 1 (worst case); 4a: ref_out_ext = 0 (default): x_ref follows the ADPLL, out1/cos_ref
 //     stay on the internal DDS (status 269); 4b: ref_out_ext = 1: cos_ref follows IN1 (status 397).
+//  v2.0.0-rc4 (bug 7): 4c. locked on IN1 -> change to a source without signal (DIO0_P, then IN2): loc_ext and out_ext
+//     stay 0 (every clock), x_ref = cos_ref on the internal DDS, n_reacq 0; with ref_out_ext = 1 and = 0.
 //  v2.0.0: 4b. with the external reference IN1 the output reference follows the ADPLL: cos_ref has the period of
 //     IN1, cos_ref = x_ref with lia_phase 0, out1 = cos_ref (mod_out1 8191), and its phase to IN1 does not move
 //     with lia_phase (only x_ref/y_ref move); sin_ref = cos_ref - 90 deg.
@@ -140,6 +142,9 @@ module lia_ref_tb;
     endtask
 
     integer ntrig, last_trig, trig_per;
+    integer ext_hi;    // clocks with loc_ext or out_ext = 1 while watched (4c)
+    reg     ext_mon = 1'b0;
+    always @(posedge clk) if (ext_mon && (dut.i_lia_ref.loc_ext || dut.i_lia_ref.out_ext)) ext_hi = ext_hi + 1;
     reg trig_q = 1'b0;   // trigger_input holds the tick 7 clocks: rising edges
     always @(posedge clk) trig_q <= trigger;
     always @(posedge clk) if (trigger & ~trig_q) begin
@@ -150,6 +155,7 @@ module lia_ref_tb;
     reg [32-1:0] d, st, ftw;
     integer X, Y;
     real ph, fexp, fm, d0, d1;
+    integer k4;
 
     initial begin
         ntrig = 0; trig_per = 0;
@@ -278,6 +284,28 @@ module lia_ref_tb;
         check("cos_ref phase to IN1 not moved by lia_phase", d0 >= 0 && d1 >= 0 && (d1 - d0) < 1.0 && (d0 - d1) < 1.0);
         check("x_ref moved by lia_phase", diff_xc > 1000);
         wr(20'h00190, 32'd0);
+
+        // 4c: change of source while locked (v2.0.0-rc4, bug 7)
+        for (k4 = 0; k4 < 2; k4 = k4 + 1) begin
+            $display("== 4c.%0d locked on IN1, ref_out_ext = %0d -> %s without signal (v2.0.0-rc4)", k4, 1 - k4, k4 ? "IN2" : "DIO0_P");
+            wr(20'h001D0, 1 - k4);
+            wr(20'h00194, 32'd2);  waitclk(150000);          // (re)lock on IN1
+            rd(20'h001B8, st);
+            check("locked on IN1 before the change", st[0] && st[8] && (st[7] == (k4 == 0)));
+            wr(20'h00194, k4 ? 32'd3 : 32'd1);                // IN2 (in2 = 0) / DIO0_P (pin 0): no signal
+            waitclk(2);                                       // ref_sw written and sw_chg applied (bug 7: set again here)
+            ext_hi = 0; ext_mon = 1'b1;
+            waitclk(5);
+            mon_start; waitclk(40000); mon = 1'b0; ext_mon = 1'b0;
+            rd(20'h001B8, st);
+            $display("  clocks with loc_ext/out_ext = 1: %0d, pll_status %0d, cos_ref period %0.3f clk, x_ref != cos_ref %0d",
+                     ext_hi, st, (nper>0) ? 1.0*period_sum/nper : 0.0, diff_xc);
+            check("loc_ext = out_ext = 0 held after the change (every clock)", ext_hi == 0 && st[7] == 1'b0 && st[8] == 1'b0);
+            check("not locked, n_reacq 0", st[0] == 1'b0 && st[6:4] == 3'd0);
+            check("x_ref = cos_ref on the internal DDS (period 2520 clk)", diff_xc == 0 && nper > 3 &&
+                  (1.0*period_sum/nper) > 2519.5 && (1.0*period_sum/nper) < 2520.5);
+        end
+        wr(20'h001D0, 32'd1);
 
         $display("== 5. external reference DIO0_P, square 20 kHz");
         f_in1 = 0.0;
