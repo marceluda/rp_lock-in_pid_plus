@@ -76,7 +76,7 @@ module lock(
     reg         [15-1:0] pll_lock_thr;
     reg         [32-1:0] lia_ftw;
     reg  signed [16-1:0] pll_phase_off;
-    wire        [ 7-1:0] pll_status;
+    wire        [ 8-1:0] pll_status;
     wire        [24-1:0] pll_period;
     wire        [32-1:0] pll_ftw;
     wire signed [14-1:0] x_ref,y_ref;
@@ -240,7 +240,7 @@ module lock(
     reg  signed [16-1:0] pll_err_rd;
     reg         [32-1:0] pll_ftw_rd;
     reg         [24-1:0] pll_period_rd;
-    reg         [ 7-1:0] pll_status_rd;
+    reg         [ 8-1:0] pll_status_rd;
     reg  signed [32-1:0] error_mean_rd,error_std_rd;
     reg         [16-1:0] lock_status_rd;
     wire        [50-1:0] cnt_next;
@@ -1189,7 +1189,7 @@ module lock(
             if (sys_addr[19:0]==20'h001AC)  pll_lat_comp          <=  sys_wdata[10-1: 0] ; // ADPLL latency compensation (clk, 4 fractional bits; 152 = 9.5 clk)
             if (sys_addr[19:0]==20'h001B0)  pll_lock_thr          <=  sys_wdata[15-1: 0] ; // ADPLL lock threshold of |phase error| (65536 = 360 deg)
             if (sys_addr[19:0]==20'h001B4)  pll_blank             <=  sys_wdata[ 8-1: 0] ; // ADPLL blanking of the reference after each change (clk)
-          //if (sys_addr[19:0]==20'h001B8)  pll_status            <=  sys_wdata[ 7-1: 0] ; // ADPLL status: [n_reacq(3),state(2),ref_lost,locked]
+          //if (sys_addr[19:0]==20'h001B8)  pll_status            <=  sys_wdata[ 8-1: 0] ; // ADPLL status: [out_ext,n_reacq(3),state(2),ref_lost,locked]; out_ext: oscillators on the ADPLL (after its first lock)
           //if (sys_addr[19:0]==20'h001BC)  pll_ftw               <=  sys_wdata[32-1: 0] ; // ADPLL measured frequency: f = pll_ftw*125e6/2^32
           //if (sys_addr[19:0]==20'h001C0)  pll_err               <=  sys_wdata[16-1: 0] ; // ADPLL phase error of the last edge (65536 = 360 deg)
           //if (sys_addr[19:0]==20'h001C4)  pll_period            <=  sys_wdata[24-1: 0] ; // ADPLL measured period (clk)
@@ -1312,7 +1312,7 @@ module lock(
                 20'h001AC : sys_rdata <= {  22'b0                   ,     pll_lat_comp  }; // ADPLL latency compensation (clk, 4 fractional bits; 152 = 9.5 clk)
                 20'h001B0 : sys_rdata <= {  17'b0                   ,     pll_lock_thr  }; // ADPLL lock threshold of |phase error| (65536 = 360 deg)
                 20'h001B4 : sys_rdata <= {  24'b0                   ,        pll_blank  }; // ADPLL blanking of the reference after each change (clk)
-                20'h001B8 : sys_rdata <= {  25'b0                   ,    pll_status_rd  }; // ADPLL status: [n_reacq(3),state(2),ref_lost,locked]
+                20'h001B8 : sys_rdata <= {  24'b0                   ,    pll_status_rd  }; // ADPLL status: [out_ext,n_reacq(3),state(2),ref_lost,locked]; out_ext: oscillators on the ADPLL (after its first lock)
                 20'h001BC : sys_rdata <=                                    pll_ftw_rd   ; // ADPLL measured frequency: f = pll_ftw*125e6/2^32
                 20'h001C0 : sys_rdata <= {  {16{pll_err_rd[15]}}    ,       pll_err_rd  }; // ADPLL phase error of the last edge (65536 = 360 deg)
                 20'h001C4 : sys_rdata <= {   8'b0                   ,    pll_period_rd  }; // ADPLL measured period (clk)

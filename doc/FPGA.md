@@ -169,7 +169,8 @@ The 28-bit outputs scale as `X_28 ≈ A · 2^11`, where `A` is the amplitude (in
 0; the descriptions of them in this page are the ones of `lock_in+pid_harmonic`). `cos_ref` (0xC4) / `sin_ref` (0xC0) are the
 output reference (DDS, ±4095); `X_28` / `Y_28` are demodulated with `x_ref` / `y_ref`. Since v2.0.0, with `ref_sw` ≠ 0 the output reference
 `cos_ref` / `sin_ref` (Modulation on out1 / out2) also takes the phase of the ADPLL (fixed phase to the external reference,
-not moved by `lia_phase`; in NO REF it keeps the holdover frequency).
+not moved by `lia_phase`; in NO REF it keeps the holdover frequency). Since 2.0.0-rc2 only after the first lock of the
+ADPLL (`out_ext`, bit 7 of `pll_status`): until then the output reference and `x_ref` / `y_ref` run on the internal DDS.
 
 | Offset | Name | Bits | R/W | Reset | Description |
 |---|---|---|---|---|---|
@@ -184,7 +185,7 @@ not moved by `lia_phase`; in NO REF it keeps the holdover frequency).
 | 0x1AC | `pll_lat_comp` | 10 u | RW | 152 | latency compensated, clk with 4 fractional bits (9.5 clk) |
 | 0x1B0 | `pll_lock_thr` | 15 u | RW | 1024 | lock threshold of \|phase error\| (65536 = 360°) |
 | 0x1B4 | `pll_blank` | 8 u | RW | 32 | blanking of the reference after each change (clk) |
-| 0x1B8 | `pll_status` | 7 u | R | — | {n_reacq[2:0], state[1:0] (0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK), ref_lost, locked}; locked = 13 |
+| 0x1B8 | `pll_status` | 8 u | R | — | {out_ext, n_reacq[2:0], state[1:0] (0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK), ref_lost, locked}; out_ext (2.0.0-rc2): the oscillators follow the ADPLL (set at its first lock, cleared by rst / pll_reset / a change of ref_sw); locked = 141 (13 + out_ext) |
 | 0x1BC | `pll_ftw` | 32 u | R | — | measured frequency: f = ftw·125e6/2^32 |
 | 0x1C0 | `pll_err` | 16 s | R | — | phase error of the last edge (65536 = 360°) |
 | 0x1C4 | `pll_period` | 24 u | R | — | measured period (clk) |

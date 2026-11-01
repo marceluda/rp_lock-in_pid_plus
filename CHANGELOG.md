@@ -1,6 +1,23 @@
 # lock_in+pid_plus
 
-## v2.0.0 (2026-10-31, devAgent; candidate v2.0.0-rc1, pending the board test)
+## v2.0.0 (2026-10-31, devAgent; candidate v2.0.0-rc2, pending the board test)
+
+### rc2 (2026-11-01): fixed bug 5 of the board test of rc1 (`reportes/lock-in_pid_plus/2026-11-01_0016_rc1.md`)
+- With `ref_sw` ≠ 0, rc1 drove the output reference from the ADPLL NCO at once, also before any lock: in MEAS its ftw is 0,
+  so `cos_ref` stayed at +4095 → a DC step of `mod_out1`/2 on out1 (dangerous with an actuator) and, on a loop through the
+  system, no modulation → no reference on IN1 → no lock (deadlock). Now (`lia_ref.v`) a register **`out_ext`** selects the
+  ADPLL only **after its first lock** (`locked`, bit 0 of the adpll status); it goes back to 0 with rst, `pll_reset`,
+  `ref_sw` = 0 or any change of `ref_sw`. With `out_ext` = 0 the output reference **and `x_ref` / `y_ref`** run on the
+  internal DDS, exactly as `ref_sw` = 0 (coherent: before the lock the demodulation has no reference either, and `cos_ref`
+  = `x_ref` with `lia_phase` = 0 always holds). After the first lock it stays 1 through NO REF (holdover frequency).
+- `pll_status` (0x1B8) is 8 bits: bit 7 = `out_ext` (locked with the oscillators on the ADPLL = 141, was 13). The page shows
+  "output: internal DDS until lock" / "output: external ref"; Reset zoom / Auto timeout of Ext Trig "ref. period" use the
+  ftw of the ADPLL only with `out_ext`; `control_finn.get_pll()` gives `out_ext`.
+- `lia_ref_sim`: new case 3b (IN1 selected without signal: not locked, `out_ext` 0, `cos_ref` on the internal DDS with
+  period 2520 clk and ±4095, out1 modulated, no DC); status 141 after the lock (IN1 and, after a change of `ref_sw`, DIO0_P);
+  `out_ext` 0 back with `ref_sw` = 0. Fixed a stale sample of the monitor of the testbench.
+
+### rc1
 
 First release (version 2.x: Ecosystem 2.0; the 0.9.x versions below were development builds). Decisions of the user
 after the board tests of v0.9.0 / v0.9.1 (`reportes/lock-in_pid_plus/`).

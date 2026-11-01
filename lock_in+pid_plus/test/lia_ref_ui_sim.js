@@ -111,8 +111,12 @@ check('status 50: NO REF, MEAS, re-acq 3', /NO REF/.test(t50) && /MEAS/.test(t50
 // period for Reset zoom / Ext Trig ref. period
 const M = get('modPeriodCycles');
 check('internal: 2^32/1704352 cycles', Math.abs(M({ lock_ref_sw: 0, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416 }) - 2520.0001) < 1e-3);
-check('external: ADPLL ftw', M({ lock_ref_sw: 2, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 16, lock_pll_ftw_lo: 0 }) === 4096);
-check('external not measured (ftw 0): 0', M({ lock_ref_sw: 1, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) === 0);
+check('external after the first lock (out_ext): ADPLL ftw', M({ lock_ref_sw: 2, lock_pll_status: 141, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 16, lock_pll_ftw_lo: 0 }) === 4096);
+check('external before the first lock: internal DDS', Math.abs(M({ lock_ref_sw: 1, lock_pll_status: 0, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) - 2520.0001) < 1e-3);
+check('external locked with ftw 0 (not possible): 0', M({ lock_ref_sw: 1, lock_pll_status: 141, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) === 0);
+const t141 = T({ lock_pll_status: 141, lock_pll_ftw_hi: 52, lock_pll_ftw_lo: 28102, lock_pll_err: 0 });
+check('status 141: output external ref', /output: <b>external ref/.test(t141), t141);
+check('status 13 (rc1 style, bit 7 = 0): output internal DDS until lock', /output: internal DDS until lock/.test(t13), t13);
 
 // v2.0.0: holdover values marked (NO REF, or not TRACK)
 check('status 50 (NO REF): f_meas / err dimmed and marked (holdover)', /lia-old/.test(t50) && /\(holdover\)/.test(t50), t50);

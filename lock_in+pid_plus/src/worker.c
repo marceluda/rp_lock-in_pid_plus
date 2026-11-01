@@ -503,7 +503,8 @@ static double rp_osc_ext_trig_period_s(void)
     }
     if(sw == 8) { /* lock_in+pid_plus: reference period (lia_ref.v): one period of the local oscillator, of the
                    * internal DDS (f = lia_ftw*125e6/2^32) or of the ADPLL locked to the external reference (pll_ftw) */
-        uint32_t ftw = (g_lock_reg->ref_sw & 3) ? g_lock_reg->pll_ftw : g_lock_reg->lia_ftw;
+        /* 2.0.0-rc2: the ADPLL drives the oscillator only after its first lock (bit 7 of pll_status, out_ext) */
+        uint32_t ftw = ((g_lock_reg->ref_sw & 3) && ((g_lock_reg->pll_status >> 7) & 1)) ? g_lock_reg->pll_ftw : g_lock_reg->lia_ftw;
         if(ftw == 0)
             return 0;
         return 4294967296.0 / (double)ftw * 8e-9;

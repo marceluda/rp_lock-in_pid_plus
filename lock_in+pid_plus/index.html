@@ -2361,6 +2361,8 @@
                    vals + ' (holdover)</span>';
     txt += '&nbsp;' + vals;
     txt += ' | ' + lia_pll_states[state] + (nre ? ' | re-acq&nbsp;' + nre : '');
+    // 2.0.0-rc2: bit 7 out_ext = the oscillators (output reference and x_ref / y_ref) follow the ADPLL, after its first lock
+    txt += ' | output: ' + (((st >> 7) & 1) ? '<b>external ref</b>' : 'internal DDS until lock');
     return txt;
   }
 
@@ -3312,10 +3314,11 @@
   var reset_zoom_rearm_min_s = 0.05;
 
   // lock_in+pid_plus: period of the local oscillator of the lock-in (Ext Trig "ref. period", lia_ref.v) in FPGA clock
-  // cycles (8 ns): 2^32/ftw, with the ftw of the internal DDS (lock_ref_sw = 0) or the one measured by the ADPLL
-  // (external reference). 0 if unknown. Same as rp_osc_ext_trig_period_s() of src/worker.c.
+  // cycles (8 ns): 2^32/ftw, with the ftw of the internal DDS (lock_ref_sw = 0, or external before the first lock) or the
+  // one measured by the ADPLL (external reference, after its first lock). 0 if unknown. Same as rp_osc_ext_trig_period_s() of src/worker.c.
   function modPeriodCycles(p) {
-    var ext = Math.round(Number(p.lock_ref_sw)) > 0;
+    // 2.0.0-rc2: the local oscillator follows the ADPLL only after its first lock (bit 7 of lock_pll_status, out_ext)
+    var ext = Math.round(Number(p.lock_ref_sw)) > 0 && ((Math.round(Number(p.lock_pll_status)) >> 7) & 1) == 1;
     var hi = Number(ext ? p.lock_pll_ftw_hi : p.lock_lia_ftw_hi), lo = Number(ext ? p.lock_pll_ftw_lo : p.lock_lia_ftw_lo);
     if(!isFinite(hi) || !isFinite(lo)) return 0;
     var ftw = (Math.round(hi) & 0xffff) * 65536 + (Math.round(lo) & 0xffff);
@@ -7537,7 +7540,7 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_ref_sw" class="col-xs-4 control-label" title="Reference of the demodulation (local oscillators X / Y). Internal: the DDS above. External: the ADPLL locks to the rising edges of the DIO0_P pin (ext. trigger) or of IN1 / IN2 (comparator with hysteresis). With an external reference the output reference (out1 cos / out2 sin of Modulation) also follows the ADPLL (fixed phase to the reference, not moved by Demod. phase); without the reference (NO REF) it keeps the holdover frequency">Reference:</label>
+                          <label for="lock_ref_sw" class="col-xs-4 control-label" title="Reference of the demodulation (local oscillators X / Y). Internal: the DDS above. External: the ADPLL locks to the rising edges of the DIO0_P pin (ext. trigger) or of IN1 / IN2 (comparator with hysteresis). With an external reference, once the ADPLL has locked (until then everything runs on the internal DDS above), the output reference (out1 cos / out2 sin of Modulation) also follows the ADPLL (fixed phase to the reference, not moved by Demod. phase); without the reference (NO REF) it keeps the holdover frequency">Reference:</label>
                           <div class="col-xs-8">
                             <select id="lock_ref_sw" class="form-control">
                               <option  value="0" selected="selected">internal (DDS)</option>

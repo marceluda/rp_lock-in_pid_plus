@@ -17,7 +17,8 @@ What changes with respect to `lock_in+pid_harmonic`:
   with hysteresis). With an external one the ADPLL of `pruebas/DDS` (`adpll*.v`) locks to its rising edges and
   generates `x_ref` / `y_ref`; the page shows its state (LOCKED / NO REF / MEAS…, measured frequency, phase error).
   The output reference (Modulation on out1 / out2) follows the external reference too: cos on out1, sin on out2, with a
-  fixed phase to it (not moved by the demodulation phase); without the reference it keeps the holdover frequency.
+  fixed phase to it (not moved by the demodulation phase), once the ADPLL has locked (until then everything stays on the
+  internal DDS: no DC step on the outputs); without the reference it keeps the holdover frequency.
 - **Removed:** the harmonic demodulations F1, F2, F3 (`cos_1f/2f/3f`, their filters and gains).
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
   streaming, remote control (the addresses of the registers that remain are the same).

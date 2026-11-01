@@ -13,6 +13,8 @@
 //  5. External reference DIO0_P (ref_sw = 1): square of 20 kHz on external_trigger -> locked, pll_ftw.
 //  6. Ext Trig bit 3 (reference period, was harmonic mod.): scope trigger pulses with the period of the
 //     local oscillator.
+//  v2.0.0-rc2: 3b. external reference IN1 selected but without signal: the ADPLL never locks, out_ext (bit 7 of
+//     pll_status) stays 0 and the output reference / x_ref keep running on the internal DDS (no DC on out1).
 //  v2.0.0: 4b. with the external reference IN1 the output reference follows the ADPLL: cos_ref has the period of
 //     IN1, cos_ref = x_ref with lia_phase 0, out1 = cos_ref (mod_out1 8191), and its phase to IN1 does not move
 //     with lia_phase (only x_ref/y_ref move); sin_ref = cos_ref - 90 deg.
@@ -114,19 +116,18 @@ module lia_ref_tb;
         if (out1 > max_out1) max_out1 = out1;
         if (dut.x_ref !== dut.cos_ref) diff_xc = diff_xc + 1;
         if (dut.y_ref !== dut.sin_ref) diff_ys = diff_ys + 1;
-        cos_q <= dut.cos_ref;
-        in1_q <= in1;
         if (in1_q < 0 && in1 >= 0) last_in1 = $time/8;
         // delay from the rising crossing of in1 to the rising crossing of cos_ref (clk)
         if (cos_q < 0 && dut.cos_ref >= 0 && last_in1 > 0) begin dsum = dsum + (($time/8) - last_in1); nd = nd + 1; end
         if ((sin_q < 0) && (dut.sin_ref >= 0) && ncross > 0) begin ssum = ssum + (($time/8) - last_cross); ns = ns + 1; end
-        sin_q <= dut.sin_ref;
         // rising zero crossings of cos_ref
         if (cos_q < 0 && dut.cos_ref >= 0) begin
             if (ncross > 0) begin period_sum = period_sum + (($time/8) - last_cross); nper = nper + 1; end
             last_cross = $time/8; ncross = ncross + 1;
         end
     end
+    // previous samples, always updated (with the monitor off they were stale and gave a false crossing at mon_start)
+    always @(posedge clk) begin cos_q <= dut.cos_ref; in1_q <= in1; sin_q <= dut.sin_ref; end
     task mon_start;
         begin
             max_cos = -99999; min_cos = 99999; max_out1 = -99999; diff_xc = 0; diff_ys = 0;
@@ -206,6 +207,19 @@ module lia_ref_tb;
                                        ((Y > 0.99*8384512 && Y < 1.01*8384512) || (Y < -0.99*8384512 && Y > -1.01*8384512)));
         wr(20'h00190, 32'd0);
 
+        $display("== 3b. external reference IN1 selected, no signal on IN1 (v2.0.0-rc2)");
+        f_in1 = 0.0;
+        wr(20'h00194, 32'd2);          // ref_sw = IN1, in1 = 0
+        waitclk(30000);
+        rd(20'h001B8, st);
+        mon_start; waitclk(12600); mon = 1'b0;
+        $display("  pll_status %0d, cos_ref max %0d min %0d, period %0.3f clk, out1 max %0d, x_ref != cos_ref %0d",
+                 st, max_cos, min_cos, (nper>0) ? 1.0*period_sum/nper : 0.0, max_out1, diff_xc);
+        check("not locked, out_ext (bit 7) = 0", st[0] == 1'b0 && st[7] == 1'b0);
+        check("cos_ref on the internal DDS: period 2520 clk, +-4095 (no DC)", nper > 3 && (1.0*period_sum/nper) > 2519.5 &&
+              (1.0*period_sum/nper) < 2520.5 && max_cos == 4095 && min_cos <= -4094);
+        check("out1 modulated (mod_out1 8191), x_ref = cos_ref", max_out1 >= 4093 && diff_xc == 0);
+
         $display("== 4. external reference IN1, sine 100 kHz, amplitude 4000");
         f_in1 = 100000.0;
         wr(20'h0004C, 32'd0);          // signal_sw = in1
@@ -214,7 +228,7 @@ module lia_ref_tb;
         rd(20'h001B8, st); rd(20'h001BC, ftw);
         fexp = 100000.0 * 4294967296.0 / 125e6; fm = ftw * 125e6 / 4294967296.0;
         $display("  pll_status %0d, pll_ftw %0d (expected %0.1f), f %0.3f Hz", st, ftw, fexp, fm);
-        check("ADPLL locked (status 13: TRACK, locked)", st == 13);
+        check("ADPLL locked, oscillators on the ADPLL (status 141: out_ext, TRACK, locked)", st == 141);
         check("pll_ftw within 100 ppm", ftw > fexp*(1-1e-4) && ftw < fexp*(1+1e-4));
         rd(20'h001C4, d); $display("  pll_period %0d clk", d);
         check("pll_period 1250 clk", d >= 1249 && d <= 1251);
@@ -252,7 +266,7 @@ module lia_ref_tb;
         rd(20'h001B8, st); rd(20'h001BC, ftw);
         fexp = 20000.0 * 4294967296.0 / 125e6; fm = ftw * 125e6 / 4294967296.0;
         $display("  pll_status %0d, pll_ftw %0d (expected %0.1f), f %0.3f Hz", st, ftw, fexp, fm);
-        check("ADPLL locked on the pin (status 13)", st == 13);
+        check("ADPLL locked on the pin, out_ext again after the change of ref_sw (status 141)", st == 141);
         check("pll_ftw within 100 ppm", ftw > fexp*(1-1e-4) && ftw < fexp*(1+1e-4));
         $display("  Ext Trig 'reference period' with the external reference");
         wr(20'h0000C, 32'd8);  ntrig = 0; waitclk(20000);
@@ -264,6 +278,7 @@ module lia_ref_tb;
         f_pin = 0.0;
         wr(20'h00194, 32'd0); wr(20'h0019C, 32'd1); waitclk(10);
         rd(20'h001BC, ftw); $display("  pll_ftw after reset %0d", ftw);
+        rd(20'h001B8, st); check("ref_sw = 0: out_ext = 0", st[7] == 1'b0);
         check("pll_reset clears the ADPLL (ftw 0)", ftw == 0);
         wr(20'h0019C, 32'd0);
 

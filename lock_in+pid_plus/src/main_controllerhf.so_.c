@@ -361,7 +361,7 @@ static rp_app_params_t rp_main_params[PARAMS_NUM+1] = {
     { "lock_pll_lat_comp"             ,    152, 1, 0,            0,         1023 }, /** ADPLL latency compensation (clk, 4 fractional bits) **/
     { "lock_pll_lock_thr"             ,   1024, 1, 0,            0,        32767 }, /** ADPLL lock threshold (65536 = 360 deg) **/
     { "lock_pll_blank"                ,     32, 1, 0,            0,          255 }, /** ADPLL blanking of the reference (clk) **/
-    { "lock_pll_status"               ,      0, 0, 1,            0,          127 }, /** ADPLL status: [n_reacq(3),state(2),ref_lost,locked] **/
+    { "lock_pll_status"               ,      0, 0, 1,            0,          255 }, /** ADPLL status: [out_ext,n_reacq(3),state(2),ref_lost,locked] **/
     { "lock_pll_ftw_hi"               ,      0, 0, 1,            0,        65535 }, /** pll_ftw[31:16] (measured f = pll_ftw*125e6/2^32) **/
     { "lock_pll_ftw_lo"               ,      0, 0, 1,            0,        65535 }, /** pll_ftw[15:0] **/
     { "lock_pll_err"                  ,      0, 0, 1,       -32768,        32767 }, /** ADPLL phase error of the last edge (65536 = 360 deg) **/

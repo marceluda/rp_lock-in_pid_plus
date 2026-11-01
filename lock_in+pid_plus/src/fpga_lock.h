@@ -809,10 +809,10 @@ typedef struct lock_reg_t {
     uint32_t pll_blank;
     
     /** @brief Offset 20'h001B8 - pll_status
-      *  ADPLL status: [n_reacq(3),state(2),ref_lost,locked]
+      *  ADPLL status: [out_ext,n_reacq(3),state(2),ref_lost,locked]; out_ext: oscillators on the ADPLL (after its first lock)
       *
-      *  bits [31: 7] - Reserved
-      *  bits [ 6: 0] - Data
+      *  bits [31: 8] - Reserved
+      *  bits [ 7: 0] - Data
       */
     uint32_t pll_status;
     

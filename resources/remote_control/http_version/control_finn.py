@@ -1318,7 +1318,8 @@ class RedPitayaApp():
         """
         Source of the reference of the demodulation (ref_sw): 0 'internal' (the DDS), 1 'DIO0_P' (trigger pin),
         2 'IN1', 3 'IN2' (comparator with hysteresis ref_hyst). With an external one the ADPLL locks to its rising
-        edges and drives x_ref / y_ref and (v2.0.0) the output reference (mod_out1 cos / mod_out2 sin).
+        edges and, after its first lock, drives x_ref / y_ref and (v2.0.0) the output reference (mod_out1 cos /
+        mod_out2 sin); until then they run on the internal DDS.
         Returns the label set.
         """
         val = self.lock.set('ref_sw', src)
@@ -1327,12 +1328,13 @@ class RedPitayaApp():
     def get_pll(self):
         """
         State of the ADPLL: dict with locked, ref_lost, state ('MEAS','DIV','ALIGN','TRACK'), n_reacq,
+        out_ext (the oscillators follow the ADPLL: after its first lock; before it, the internal DDS),
         f (measured frequency [Hz]), period (clk), err_deg (phase error of the last edge).
         """
         r  = self.lock.get(['pll_status','pll_ftw','pll_err','pll_period'])
         st = r['pll_status']
         return { 'locked': bool(st & 1), 'ref_lost': bool((st >> 1) & 1),
-                 'state': ['MEAS','DIV','ALIGN','TRACK'][(st >> 2) & 3], 'n_reacq': (st >> 4) & 7,
+                 'state': ['MEAS','DIV','ALIGN','TRACK'][(st >> 2) & 3], 'n_reacq': (st >> 4) & 7, 'out_ext': bool((st >> 7) & 1),
                  'f': r['pll_ftw'] / 2**32 / TICK, 'period': r['pll_period'], 'err_deg': r['pll_err'] / 65536 * 360 }
 
     def set_modulation_amplitud(self,val,ch='out1'):

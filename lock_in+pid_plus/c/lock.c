@@ -144,7 +144,7 @@ static registers_t registers[PARAMS_NUM] = {
     { "pll_lat_comp"           , 107, 0, 0,          0,       1023 },
     { "pll_lock_thr"           , 108, 0, 0,          0,      32767 },
     { "pll_blank"              , 109, 0, 0,          0,        255 },
-    { "pll_status"             , 110, 0, 1,          0,        127 },
+    { "pll_status"             , 110, 0, 1,          0,        255 },
     { "pll_ftw"                , 111, 0, 1,          0, 4294967295 },
     { "pll_err"                , 112, 1, 1,     -32768,      32767 },
     { "pll_period"             , 113, 0, 1,          0,   16777215 },
