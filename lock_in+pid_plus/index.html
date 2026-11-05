@@ -16,7 +16,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lock-in+PID plus (v2.0.0)</title>
+  <title>Lock-in+PID plus (v2.0.1)</title>
   <link href="../assets/bootstrap-3.0.0/css/bootstrap.css" rel="stylesheet" type="text/css">
   <link href="../assets/style.css?6" rel="stylesheet" type="text/css">
   <script src="../assets/bootstrap-3.0.0/js/jquery.js"></script>
@@ -6629,7 +6629,7 @@
     <div class="container">
       <a id="btn_exit" class="pull-left" href="/index.html"><span class="glyphicon glyphicon-chevron-left" title="Exit" alt="Exit"></span></a>
       <img class="logo pull-left" src="../assets/images/logo_white.png">
-      <h2 class="page-title">Lock-in+PID plus (v2.0.0)</h2>
+      <h2 class="page-title">Lock-in+PID plus (v2.0.1)</h2>
     </div>
   </div>
   <div class="container">
@@ -7538,7 +7538,7 @@
                           <div class="col-xs-8">
                             <input type="text" autocomplete="off" class="form-control" value="49603.1742" id="lock_lia_freq" title="Frequency of the reference (out1 cos_ref / out2 sin_ref through Modulation, and the internal local oscillator). Hz, or with units: 49.6 kHz, 1 MHz, 100 mHz. Enter to apply. f = ftw*125 MHz/2^32 (steps of 0.0291 Hz, up to 62.5 MHz)">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_lia_freq_text"></div>
                           </div>
                         </div>
@@ -7557,7 +7557,7 @@
                               <option  value="3">external: IN2</option>
                             </select>
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_status_text"></div>
                           </div>
                         </div>
@@ -7583,7 +7583,7 @@
                           <div class="col-xs-8">
                             <input type="text" autocomplete="off" class="form-control" value="0" id="lock_lia_phase" title="Phase of the local oscillators x_ref / y_ref (X / Y): counts (16384 = 360 deg) or with units: 90 deg">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_lia_phase_text"></div>
                           </div>
                         </div>
@@ -7596,7 +7596,7 @@
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="40" id="lock_ref_hyst" step="1" min="0" max="8191" title="Hysteresis of the comparator of the IN1 / IN2 external reference (ADC counts): it goes up when the signal is >= 0 and down when it is < -hysteresis">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_ref_hyst_text"></div>
                           </div>
                         </div>
@@ -7616,7 +7616,7 @@
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="3" id="lock_pll_kp_sh" step="1" min="0" max="31" title="Proportional gain of the ADPLL: kp = 2^-kp_sh">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_kp_sh_text"></div>
                           </div>
                         </div>
@@ -7629,7 +7629,7 @@
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="8" id="lock_pll_ki_sh" step="1" min="0" max="31" title="Integral gain of the ADPLL: ki = 2^-ki_sh (critical damping: ki_sh = 2*kp_sh+2)">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_ki_sh_text"></div>
                           </div>
                         </div>
@@ -7642,7 +7642,7 @@
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="-16384" id="lock_pll_phase_off" step="1" min="-32768" max="32767" title="Phase of the ADPLL NCO at the rising edge of the reference (65536 = 360 deg). -16384 (-90 deg): x_ref follows a sine on the input">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_phase_off_text"></div>
                           </div>
                         </div>
@@ -7655,7 +7655,7 @@
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="152" id="lock_pll_lat_comp" step="1" min="0" max="1023" title="Latency compensated by the ADPLL, clock cycles with 4 fractional bits (16 = 1 clk). 152 = 9.5 clk: x_ref in phase with IN1 at the multipliers (simulation)">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_lat_comp_text"></div>
                           </div>
                         </div>
@@ -7668,7 +7668,7 @@
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="1024" id="lock_pll_lock_thr" step="1" min="0" max="32767" title="|phase error| below this for 64 edges in a row: locked (65536 = 360 deg)">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_lock_thr_text"></div>
                           </div>
                         </div>
@@ -7681,7 +7681,7 @@
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="32" id="lock_pll_blank" step="1" min="0" max="255" title="Changes of the reference ignored during this many clock cycles after each change (filters ringing; must be shorter than half a period)">
                           </div>
-                          <div class="col-xs-12 col-sm-12 text-center">
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_blank_text"></div>
                           </div>
                         </div>

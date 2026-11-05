@@ -1,6 +1,16 @@
 # lock_in+pid_plus
 
-## v2.0.0 (2026-10-31, devAgent; candidate v2.0.0-rc4, pending the board test)
+## v2.0.1 (2026-11-05)
+
+- Web UI: the Frequency field (`lock_lia_freq`), the Reference combobox (`lock_ref_sw`) and their labels could not be
+  clicked or selected. The text rows under the new controls of "Lock-in reference" (`lock_lia_freq_text`,
+  `lock_pll_status_text`, `lock_lia_phase_text`, `lock_ref_hyst_text` and the six of "ADPLL settings") are `col-xs-12`
+  blocks without float. They started at the top of the form-group, next to the floated label and input, and covered them
+  (position: relative paints above). Their wrapper now has `clear: both`, so they start below the input. The controls
+  copied from `_h` use a floated `col-xs-8` there and were not affected. Verified on RP2 with real clicks: Frequency
+  50 kHz → `lia_ftw` 1717987, Reference DIO0_P → `ref_sw` 1, and back to 49603.1716 Hz / internal.
+
+## v2.0.0 (2026-11-01, rc4 `e9fcb5d` tested on RP2)
 
 ### rc4 (2026-11-01): fixed bug 7 of the board test of rc3 (`reportes/lock-in_pid_plus/2026-11-01_1542_rc3.md`)
 - Changing `ref_sw` (IN1 → DIO0_P / IN2) while locked cleared `loc_ext` / `out_ext` for one clock only: the next clock
