@@ -1,5 +1,20 @@
 # lock_in+pid_plus
 
+## v2.0.2 (2026-11-06)
+
+- Web UI, mouse wheel over the Frequency (`lock_lia_freq`) and Demod. phase (`lock_lia_phase`) fields, as over the other
+  number fields: ±1 unit per step, SHIFT ×10, CTRL ×100, SHIFT+CTRL ×1000, applied and sent at once.
+  - Frequency: ±1 Hz (×10/×100/×1000), limited to 0 .. 62.5 MHz, then rounded to the ftw (0.0291 Hz steps). It had no
+    wheel handler. The steps add to the nominal f of the previous step, not to the rounded one (1 Hz = 34.36 ftw steps:
+    adding to the rounded f lost 0.0105 Hz per step).
+  - Demod. phase: ±1 count (16384 = 360 deg), wrapping around 0 / 16383. It is a text field (it accepts "90 deg") without
+    min / max: `ScrollIncrement()` compared with NaN and never changed it. New `input_wrap` table for fields that wrap.
+- Verified on RP2 (2026-11-06): real wheel on both fields (49603.1716 → +1 Hz ×3 → 49606.1716 nominal, ftw 1704455;
+  phase 0 → −1 → 16383), SHIFT / CTRL / both with wheel events (+10 / +100 / +1000 Hz and back to ftw 1704352 exactly;
+  phase +1 → 0, +10, −100 → 16294, +1000 → 910). Values restored (49603.1716 Hz, phase 0).
+- `upload_app.sh`: restructured, same behavior (see its commit); `-w` (web interface only) documented in `-h`; it can be run
+  from any directory.
+
 ## v2.0.1 (2026-11-05)
 
 - Web UI: the Frequency field (`lock_lia_freq`), the Reference combobox (`lock_ref_sw`) and their labels could not be

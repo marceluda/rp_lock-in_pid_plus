@@ -16,7 +16,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lock-in+PID plus (v2.0.1)</title>
+  <title>Lock-in+PID plus (v2.0.2)</title>
   <link href="../assets/bootstrap-3.0.0/css/bootstrap.css" rel="stylesheet" type="text/css">
   <link href="../assets/style.css?6" rel="stylesheet" type="text/css">
   <script src="../assets/bootstrap-3.0.0/js/jquery.js"></script>
@@ -1429,6 +1429,9 @@
 
     }
 
+    // lock_in+pid_plus 2.0.2: number inputs whose value wraps around with the mouse wheel (period)
+    var input_wrap = { lock_lia_phase: 16384 };
+
     var ScrollIncrement = function(event, delta) {
         var id = event.currentTarget.id || event.currentTarget.nodeName;
         //console.log(id);
@@ -1465,7 +1468,13 @@
         // SHIFT + wheel: Chrome sends deltaX instead of deltaY (deltaY = 0 always decremented). jquery.mousewheel
         // gives deltaY = -orgEvent.deltaY but deltaX = +orgEvent.deltaX, so -deltaX has the sign of deltaY
         var wheel_dir = event.deltaY || -event.deltaX || delta || 0;
-        if (event.deltaFactor * wheel_dir > 0) {
+        if (input_wrap[id]) {
+            // lock_in+pid_plus 2.0.2: fields that wrap (lock_lia_phase, 16384 = 360 deg): text fields without min / max,
+            // the comparisons with NaN below never changed them
+            var w = input_wrap[id];
+            $currVal = ((($currVal + (event.deltaFactor * wheel_dir > 0 ? $inc : -$inc)) % w) + w) % w;
+            $this.val($currVal);
+        } else if (event.deltaFactor * wheel_dir > 0) {
             if ($currVal + $inc <= $max) {
                 $this.val($currVal + $inc);
                 $currVal = $currVal + $inc;
@@ -1850,7 +1859,9 @@
         .on('blur', function(event) { liaFreqApply(this); editRefocusCheck(event); user_editing = false; })
         .on('input', function() { user_editing = true; lia_ref_update(); })
         .on('keypress', function(e) { if(e.keyCode == 13) { e.preventDefault(); $(this).blur(); } })
-        .on('keydown', function(e) { if(isEscapeKey(e)) { liaFreqShow(true); $(this).blur(); } });
+        .on('keydown', function(e) { if(isEscapeKey(e)) { liaFreqShow(true); $(this).blur(); } })
+        // 2.0.2: mouse wheel: +/- 1 Hz, SHIFT x10, CTRL x100, both x1000 (as ScrollIncrement() for the other fields)
+        .mousewheel(function(event, delta) { liaFreqWheel(this, event, delta); return false; });
     $('#lock_pll_reset_btn').on('click', function() { liaPllReset(); });
 
     $('#btn_set_trig').prop('disabled', false);
@@ -2331,6 +2342,32 @@
     params.local.lock_lia_ftw_lo = lo;
     lia_ref_update();
     sendParams();
+  }
+
+  // 2.0.2: mouse wheel over the frequency field: f +/- 1 Hz (SHIFT x10, CTRL x100, both x1000), limited to 0 .. 62.5 MHz,
+  // applied and sent at once as the wheel over the other fields. A text not valid in the field: from the last f sent.
+  // The steps add to the nominal f of the previous step (lia_freq_wheel_f), not to the one rounded to the ftw: 1 Hz is
+  // 34.36 ftw steps, so adding to the rounded f lost 0.0105 Hz per step (49603.1716 -> 49604.1612 -> ...).
+  var lia_freq_wheel_f = NaN;
+  function liaFreqWheel(that, event, delta) {
+    event.preventDefault();
+    event.stopPropagation();
+    if(!params.local) return;
+    var inc = 1;
+    if(event.shiftKey) inc *= 10;
+    if(event.ctrlKey)  inc *= 100;
+    // SHIFT + wheel: Chrome sends deltaX instead of deltaY (see ScrollIncrement())
+    var wheel_dir = event.deltaY || -event.deltaX || delta || 0;
+    if(!wheel_dir) return;
+    var f = parseLiaFreq($(that).val());
+    if(isNaN(f)) f = liaFtwToHz(liaFtwOf(params.local, 'lock_lia_ftw_hi', 'lock_lia_ftw_lo'));
+    if(!isFinite(f)) return;
+    // the nominal f of the last wheel step, while the field still has its ftw (not typed / loaded / changed by others)
+    if(isFinite(lia_freq_wheel_f) && liaHzToFtw(lia_freq_wheel_f) === liaHzToFtw(f)) f = lia_freq_wheel_f;
+    f = Math.min(lia_fclk / 2, Math.max(0, f + (event.deltaFactor * wheel_dir > 0 ? inc : -inc)));
+    lia_freq_wheel_f = +f.toFixed(6);
+    $(that).val(String(lia_freq_wheel_f));
+    liaFreqApply(that);   // f -> ftw (0.0291 Hz steps), field and texts updated, sent if it changed
   }
 
   // ADPLL reset: pll_reset = 1 and, 300 ms later, 0 (it re-acquires)
@@ -6629,7 +6666,7 @@
     <div class="container">
       <a id="btn_exit" class="pull-left" href="/index.html"><span class="glyphicon glyphicon-chevron-left" title="Exit" alt="Exit"></span></a>
       <img class="logo pull-left" src="../assets/images/logo_white.png">
-      <h2 class="page-title">Lock-in+PID plus (v2.0.1)</h2>
+      <h2 class="page-title">Lock-in+PID plus (v2.0.2)</h2>
     </div>
   </div>
   <div class="container">
