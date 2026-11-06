@@ -20,7 +20,9 @@ while getopts "wp:h?" opt; do
         echo "webonly: $webonly"
         ;;
     h|\?)
-        echo "${0} [-p port_number] rp-XXXXXX.local "
+        echo "${0} [-w] [-p port_number] rp-XXXXXX.local "
+        echo "  -w              upload only the web interface (index.html, css, js)"
+        echo "  -p port_number  SSH port (default 22)"
         exit 0
         ;;
 
