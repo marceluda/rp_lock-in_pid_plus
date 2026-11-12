@@ -7699,9 +7699,6 @@
                         </div>
                       </form>
                     </div>
-                        </div>
-                      </form>
-                    </div>
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
@@ -7777,9 +7774,9 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_pll_lat_comp" class="col-xs-4 control-label" title="Latency compensated by the ADPLL, clock cycles with 4 fractional bits (16 = 1 clk). 152 = 9.5 clk: x_ref in phase with IN1 at the multipliers (simulation)">Latency comp.:</label>
+                          <label for="lock_pll_lat_comp" class="col-xs-4 control-label" title="Latency compensated by the ADPLL, clock cycles with 4 fractional bits (16 = 1 clk). 184 = 11.5 clk (default since 2.1.0, 152 before): x_ref in phase with IN1 at the multipliers (simulation; with DIO0_P one more clk is left uncompensated)">Latency comp.:</label>
                           <div class="col-xs-4 col-sm-8">
-                            <input type="number" autocomplete="off" class="form-control" value="152" id="lock_pll_lat_comp" step="1" min="0" max="1023" title="Latency compensated by the ADPLL, clock cycles with 4 fractional bits (16 = 1 clk). 152 = 9.5 clk: x_ref in phase with IN1 at the multipliers (simulation)">
+                            <input type="number" autocomplete="off" class="form-control" value="184" id="lock_pll_lat_comp" step="1" min="0" max="1023" title="Latency compensated by the ADPLL, clock cycles with 4 fractional bits (16 = 1 clk). 184 = 11.5 clk (default since 2.1.0, 152 before): x_ref in phase with IN1 at the multipliers (simulation; with DIO0_P one more clk is left uncompensated)">
                           </div>
                           <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_lat_comp_text"></div>

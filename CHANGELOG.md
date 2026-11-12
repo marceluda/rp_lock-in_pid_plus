@@ -1,6 +1,13 @@
 # lock_in+pid_plus
 
-## v2.1.0 (2026-11-12, rc2)
+## v2.1.0 (2026-11-12, rc3)
+
+### rc3 (2026-11-12): web UI layout fixed (reported by the user)
+- `index.html`: rc1 left three stray closing tags (`</div></div></form>`) after the new Harmonic control (where the
+  Output select was): they closed the panel early and the whole page lost its layout. Removed; the HTML is balanced again
+  (as in 2.0.3).
+- `lock_pll_lat_comp` field: initial value and tooltip said 152 (9.5 clk); now 184 (11.5 clk), the default since rc1.
+- FPGA (`fpga.bit.bin` `f4a55f64…`) the same as rc2; package 2.1.0-14.
 
 ### rc2 (2026-11-12): pll_phase_off compensated on the harmonic (user decision)
 - With the ADPLL (`loc_ext`) the phase of the harmonic is `(N+1)·acc − N·PO` (PO = `{pll_phase_off, 16'h0}`, mod 2^32;
