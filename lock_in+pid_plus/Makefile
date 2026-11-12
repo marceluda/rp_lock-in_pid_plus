@@ -86,7 +86,7 @@ $(FPGA_BIN): red_pitaya.bit
 target/$(APP): red_pitaya.bit $(FPGA_BIN) $(CONTROLLERHF) c_tools index.html
 	mkdir -p target/$(APP)
 	cp -r $(CONTROLLERHF) c nginx.conf fpga.conf fpga.sh $(FPGA_BIN) info css js py red_pitaya.bit index.html target/$(APP)
-	rm target/$(APP)/info/icon_*.png
+	rm -f target/$(APP)/info/icon_*.png  # 2.0.3: icon_DEBUG / icon_RELOAD removed from info/
 	chmod 755 target/$(APP)/fpga.sh  # 2.0 runs it with system(): needs the exec bit (it is 644 in git)
 	cp -r upload_app.sh target/
 	cp -r ../resources target/

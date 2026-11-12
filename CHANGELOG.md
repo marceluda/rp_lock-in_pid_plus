@@ -1,5 +1,11 @@
 # lock_in+pid_plus
 
+## v2.0.3 (2026-11-12)
+
+- New App icon (`info/icon.png`, 100×100, same as `resources/icon.png`), by the user. The source logo is now
+  `resources/logo2.svg` (`resources/logo.png` / `logo.svg` removed). `info/icon_DEBUG.png` and `info/icon_RELOAD.png`
+  removed; the Makefile `rm` of `info/icon_*.png` in `target/` is now `rm -f`, so the build does not fail without them.
+
 ## v2.0.2 (2026-11-06)
 
 - Web UI, mouse wheel over the Frequency (`lock_lia_freq`) and Demod. phase (`lock_lia_phase`) fields, as over the other

@@ -2,23 +2,23 @@
 <!-- Created with Inkscape (http://www.inkscape.org/) -->
 
 <svg
-   xmlns:dc="http://purl.org/dc/elements/1.1/"
-   xmlns:cc="http://creativecommons.org/ns#"
-   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-   xmlns:svg="http://www.w3.org/2000/svg"
-   xmlns="http://www.w3.org/2000/svg"
-   xmlns:xlink="http://www.w3.org/1999/xlink"
-   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
-   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    width="100"
    height="100"
    id="svg2"
    version="1.1"
-   inkscape:version="0.92.3 (2405546, 2018-03-11)"
-   sodipodi:docname="logo.svg"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   sodipodi:docname="logo2.svg"
    inkscape:export-filename="icon.png"
-   inkscape:export-xdpi="90"
-   inkscape:export-ydpi="90">
+   inkscape:export-xdpi="96"
+   inkscape:export-ydpi="96"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:dc="http://purl.org/dc/elements/1.1/">
   <defs
      id="defs4">
     <linearGradient
@@ -151,16 +151,19 @@
      inkscape:pageopacity="0.0"
      inkscape:pageshadow="2"
      inkscape:zoom="3.959798"
-     inkscape:cx="-0.34914316"
-     inkscape:cy="50.335728"
+     inkscape:cx="72.604714"
+     inkscape:cy="50.381358"
      inkscape:document-units="px"
-     inkscape:current-layer="g911"
+     inkscape:current-layer="g540"
      showgrid="false"
-     inkscape:window-width="1865"
-     inkscape:window-height="1025"
-     inkscape:window-x="55"
-     inkscape:window-y="27"
-     inkscape:window-maximized="1" />
+     inkscape:window-width="1614"
+     inkscape:window-height="981"
+     inkscape:window-x="66"
+     inkscape:window-y="32"
+     inkscape:window-maximized="1"
+     inkscape:showpageshadow="2"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1" />
   <metadata
      id="metadata7">
     <rdf:RDF>
@@ -169,7 +172,6 @@
         <dc:format>image/svg+xml</dc:format>
         <dc:type
            rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
-        <dc:title />
       </cc:Work>
     </rdf:RDF>
   </metadata>
@@ -303,7 +305,7 @@
          x="88.169586"
          y="31.187328"
          id="tspan57919-2-94-5-3-0"
-         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:12.3620491px;line-height:1.25;font-family:Korolev;-inkscape-font-specification:'Korolev Bold';fill:#3aacdf;fill-opacity:1;stroke-linecap:butt;stroke-linejoin:round">PID</tspan></text>
+         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:12.362px;line-height:1.25;font-family:Korolev;-inkscape-font-specification:'Korolev Bold';fill:#3aacdf;fill-opacity:1;stroke-linecap:butt;stroke-linejoin:round">PID</tspan></text>
     <path
        id="path40546-9-0-0-7-7-6-2-2-8-6-3-9-8-0-8-1-7-8-2-8-2-3"
        style="color:#000000;fill:none;stroke:#3aacdf;stroke-width:1.30193484;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0;marker:none;visibility:visible;display:inline;overflow:visible;enable-background:accumulate"
@@ -447,26 +449,26 @@
          x="50.347233"
          y="62.205452"
          id="tspan57919-2-94-5-3-0-0"
-         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30711794px;line-height:1.25;font-family:'Latin Modern Mono';-inkscape-font-specification:'Latin Modern Mono Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round">rp.fire_trig('ext')</tspan><tspan
+         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30712px;line-height:1.25;font-family:'Latin Modern Mono';-inkscape-font-specification:'Latin Modern Mono Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round">rp.fire_trig('ext')</tspan><tspan
          sodipodi:role="line"
          x="50.347233"
          y="67.589348"
-         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30711794px;line-height:1.25;font-family:'Latin Modern Mono';-inkscape-font-specification:'Latin Modern Mono Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round"
+         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30712px;line-height:1.25;font-family:'Latin Modern Mono';-inkscape-font-specification:'Latin Modern Mono Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round"
          id="tspan5396">rp.get_curv()</tspan><tspan
          sodipodi:role="line"
          x="50.347233"
          y="72.973244"
-         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30711794px;line-height:1.25;font-family:'Latin Modern Mono';-inkscape-font-specification:'Latin Modern Mono Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round"
+         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30712px;line-height:1.25;font-family:'Latin Modern Mono';-inkscape-font-specification:'Latin Modern Mono Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round"
          id="tspan5420">rp.plot()</tspan><tspan
          sodipodi:role="line"
          x="50.347233"
          y="78.357147"
-         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30711794px;line-height:1.25;font-family:'Latin Modern Mono';-inkscape-font-specification:'Latin Modern Mono Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round"
+         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30712px;line-height:1.25;font-family:'Latin Modern Mono';-inkscape-font-specification:'Latin Modern Mono Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round"
          id="tspan5416">&gt;&gt;</tspan><tspan
          sodipodi:role="line"
          x="50.347233"
          y="83.620445"
-         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30711794px;line-height:1.25;font-family:Korolev;-inkscape-font-specification:'Korolev Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round"
+         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:4.30712px;line-height:1.25;font-family:Korolev;-inkscape-font-specification:'Korolev Bold';text-align:start;text-anchor:start;fill:#ff6600;fill-opacity:1;stroke:none;stroke-linecap:butt;stroke-linejoin:round"
          id="tspan5394"> </tspan></text>
     <path
        id="path40546-9-0-0-7-7-6-2-2-8-6-3-9-8-0-8-1-7-8-2-8-2-3-7"
@@ -502,10 +504,10 @@
          style="fill:#ffffff;fill-opacity:1;stroke:#800000;stroke-width:1.91785038;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1" />
       <flowRoot
          transform="translate(22.173309,36.763215)"
-         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;line-height:0.01%;font-family:'Trebuchet MS';-inkscape-font-specification:'Trebuchet MS';letter-spacing:0px;word-spacing:0px;fill:#333333;fill-opacity:1;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;line-height:0.01%;font-family:'Trebuchet MS';-inkscape-font-specification:'Trebuchet MS';letter-spacing:0px;word-spacing:0px;fill:#333333;fill-opacity:1;stroke:#000000;stroke-width:0.639283;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
          id="flowRoot3054"
          xml:space="preserve"><flowRegion
-           style="stroke-width:0.31964171;stroke-linecap:butt;stroke-linejoin:round"
+           style="stroke-width:0.319642;stroke-linecap:butt;stroke-linejoin:round"
            id="flowRegion3056"><rect
              style="fill:#333333;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
              y="-4.0457115"
@@ -513,8 +515,9 @@
              height="35.607876"
              width="75.508904"
              id="rect3058" /></flowRegion><flowPara
-           style="font-style:normal;font-variant:normal;font-weight:600;font-stretch:normal;font-size:10px;line-height:1.25;font-family:FreeSans;-inkscape-font-specification:'FreeSans Semi-Bold';fill:#333333;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
-           id="flowPara3060">DEBUG</flowPara></flowRoot>    </g>
+           style="font-style:normal;font-variant:normal;font-weight:600;font-stretch:normal;font-size:10px;line-height:1.25;font-family:FreeSans;-inkscape-font-specification:'FreeSans Semi-Bold';fill:#333333;stroke:#000000;stroke-width:0.639283;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
+           id="flowPara3060">DEBUG</flowPara></flowRoot>
+    </g>
   </g>
   <g
      style="display:inline;stroke-linecap:butt;stroke-linejoin:round"
@@ -525,30 +528,36 @@
        style="stroke-linecap:butt;stroke-linejoin:round"
        transform="matrix(1.5109508,-0.40485805,0.40485805,1.5109508,134.95455,-35.122921)"
        id="g911">
-      <rect
-         style="fill:#ffffff;fill-opacity:1;stroke:#800000;stroke-width:1.91785038;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
-         id="rect901"
-         width="44.699249"
-         height="18.435286"
-         x="-88.893425"
-         y="29.289322"
-         ry="3.5355339"
-         rx="3.5355356" />
-      <flowRoot
-         xml:space="preserve"
-         id="flowRoot909"
-         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;line-height:0.01%;font-family:'Trebuchet MS';-inkscape-font-specification:'Trebuchet MS';letter-spacing:0px;word-spacing:0px;fill:#333333;fill-opacity:1;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
-         transform="translate(21.009733,37.131339)"><flowRegion
-           id="flowRegion905"
-           style="stroke-width:0.31964171;stroke-linecap:butt;stroke-linejoin:round"><rect
-             id="rect903"
-             width="75.508904"
-             height="35.607876"
-             x="-106.82363"
-             y="-4.0457115"
-             style="fill:#333333;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none" /></flowRegion><flowPara
-           id="flowPara907"
-           style="font-style:normal;font-variant:normal;font-weight:600;font-stretch:normal;font-size:8.52377892px;line-height:1.25;font-family:FreeSans;-inkscape-font-specification:'FreeSans Semi-Bold';fill:#333333;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none">harmonic</flowPara></flowRoot>    </g>
+      <g
+         id="g540"
+         transform="translate(8.0765384,1.9536588)">
+        <rect
+           style="fill:#ffffff;fill-opacity:0.85000002;stroke:#800000;stroke-width:1.91785;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:0.85000002"
+           id="rect901"
+           width="25.335104"
+           height="14.900488"
+           x="-75.717789"
+           y="47.253555"
+           ry="3.5355339"
+           rx="3.5355356"
+           transform="rotate(15)" />
+        <flowRoot
+           xml:space="preserve"
+           id="flowRoot909"
+           style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;line-height:0.01%;font-family:'Trebuchet MS';-inkscape-font-specification:'Trebuchet MS';letter-spacing:0px;word-spacing:0px;fill:#333333;fill-opacity:1;stroke:#000000;stroke-width:0.639283;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
+           transform="rotate(15,-218.93377,106.30277)"><flowRegion
+             id="flowRegion905"
+             style="stroke-width:0.319642;stroke-linecap:butt;stroke-linejoin:round"><rect
+               id="rect903"
+               width="75.508904"
+               height="35.607876"
+               x="-106.82363"
+               y="-4.0457115"
+               style="fill:#333333;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none" /></flowRegion><flowPara
+             id="flowPara907"
+             style="font-style:normal;font-variant:normal;font-weight:600;font-stretch:normal;font-size:8.52378px;line-height:1.25;font-family:FreeSans;-inkscape-font-specification:'FreeSans Semi-Bold';fill:#333333;stroke:#000000;stroke-width:0.639283;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none">plus</flowPara></flowRoot>
+      </g>
+    </g>
   </g>
   <g
      inkscape:label="RELOAD"
@@ -572,10 +581,10 @@
       <flowRoot
          xml:space="preserve"
          id="flowRoot3879"
-         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;line-height:0.01%;font-family:'Trebuchet MS';-inkscape-font-specification:'Trebuchet MS';letter-spacing:0px;word-spacing:0px;fill:#333333;fill-opacity:1;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;line-height:0.01%;font-family:'Trebuchet MS';-inkscape-font-specification:'Trebuchet MS';letter-spacing:0px;word-spacing:0px;fill:#333333;fill-opacity:1;stroke:#000000;stroke-width:0.639283;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none"
          transform="translate(21.771364,36.753216)"><flowRegion
            id="flowRegion3881"
-           style="stroke-width:0.31964171;stroke-linecap:butt;stroke-linejoin:round"><rect
+           style="stroke-width:0.319642;stroke-linecap:butt;stroke-linejoin:round"><rect
              id="rect3883"
              width="75.508904"
              height="35.607876"
@@ -583,6 +592,7 @@
              y="-4.0457115"
              style="fill:#333333;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none" /></flowRegion><flowPara
            id="flowPara3885"
-           style="font-style:normal;font-variant:normal;font-weight:600;font-stretch:normal;font-size:10px;line-height:1.25;font-family:FreeSans;-inkscape-font-specification:'FreeSans Semi-Bold';fill:#333333;stroke:#000000;stroke-width:0.63928342;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none">RELOAD</flowPara></flowRoot>    </g>
+           style="font-style:normal;font-variant:normal;font-weight:600;font-stretch:normal;font-size:10px;line-height:1.25;font-family:FreeSans;-inkscape-font-specification:'FreeSans Semi-Bold';fill:#333333;stroke:#000000;stroke-width:0.639283;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none">RELOAD</flowPara></flowRoot>
+    </g>
   </g>
 </svg>
