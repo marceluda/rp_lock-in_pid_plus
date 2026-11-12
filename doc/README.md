@@ -1,7 +1,14 @@
-# RP Lock-in+PID Harmonic — documentation
+# RP Lock-in+PID plus — documentation
 
-Documentation of `lock_in+pid_plus` **v2.3.24** (branch `master`, Ecosystem 2.0, FPGA built with
+Documentation of `lock_in+pid_plus` **v2.1.0** (branch `master`, Ecosystem 2.0, FPGA built with
 Vivado 2020.1). Back to the [project README](../README.md) · [CHANGELOG](../CHANGELOG.md).
+
+The App is `lock_in+pid_harmonic` v2.3.30 with a new lock-in reference (32-bit DDS by frequency, external reference
+through an ADPLL, demodulation on a harmonic ×1 … ×32) and without F1..F3. The lock-in reference is described in
+[App.md](App.md#lock-in-reference), [Usage.md](Usage.md#lock-in-reference), [FPGA.md](FPGA.md#lock-in-reference-lock_inpid_plus)
+and [Remote.md](Remote.md#lock-in-reference-frequency-harmonic-external-reference); the other instruments work as in
+the base App, and some screenshots of `.Usage/` were taken with it (`lock_in+pid_harmonic` v2.3.24; the panels are the
+same except *Lock-in modules*).
 
 | Document | Contents |
 |---|---|

@@ -1,6 +1,6 @@
 # Internal structure
 
-How `lock_in+pid_plus` v2.3.24 (branch `master`) is built: the three layers (web page, server, FPGA), how they talk, and
+How `lock_in+pid_plus` v2.1.0 (branch `master`) is built: the three layers (web page, server, FPGA), how they talk, and
 how the instruments are connected inside the FPGA. Registers: [FPGA.md](FPGA.md). Specifications:
 [App.md](App.md). Source tree and build: [Devel.md](Devel.md).
 
@@ -79,6 +79,12 @@ saved in `localStorage` (key `lockConfig_lock_in+pid_plus`). A Config → load s
 `time_units`, `time_range`, `gui_xmin`, `gui_xmax`), and takes the window and units of the answer of the last
 chunk (`configLoadApplyX()`, v2.3.17).
 
+Specific of this App: the parameters of the controller are `float` (24-bit mantissa), so the 32-bit tuning words
+travel as two 16-bit parameters (`lock_lia_ftw_hi` / `_lo`, `lock_pll_ftw_hi` / `_lo`) that the page joins and splits
+(`liaFtwOf()`, `liaFreqApply()`); the *Harmonic* field shows `lock_lia_harm` + 1 and sends the value − 1
+(`liaHarmApply()`). Keys of older versions are dropped when a config or a saved page state is loaded
+(`obsolete_param_keys` in `loadParams()`: `lock_ref_out_ext` since 2.1.0), so configs of 2.0.x load without errors.
+
 ## Server ↔ FPGA: the C controller
 
 `src/` builds `controllerhf.so`, the standard interface of a Red Pitaya App (`rp_app_init`,
@@ -132,7 +138,7 @@ of the App):
 ```mermaid
 flowchart LR
   ADC["ADC IN1, IN2<br/>(14 bit, 125 MS/s)"] --> LOCK
-  DIO0["DIO0_P"] -- external_trigger --> LOCK
+  DIO0["DIO0_P"] -- "external_trigger<br/>(Ext Trig Pin, and external<br/>reference of the lock-in)" --> LOCK
   PS["Zynq PS<br/>(Linux, /dev/mem)"] -- "sys bus [6]<br/>0x40600000" --> LOCK["lock.v"]
   PS -- "sys bus [1]<br/>0x40100000" --> SCOPE["rp_scope_com<br/>(2.0 scope, 20-bit dec.)"]
   LOCK -- "out1, out2" --> DAC["DAC OUT1, OUT2"]
@@ -158,17 +164,22 @@ published documentation, applied to this App.
 flowchart LR
   IN1([in1]) & IN2([in2]) --> SUB["in1 − in2<br/>(sat 14)"]
 
-  subgraph GEN["Modulation generator (gen_mod_h)"]
-    HP["gen_mod_hp<br/>gen_mod_phase"] --> REF["sin_ref, cos_ref<br/>cos_1f, cos_2f, cos_3f"]
+  subgraph GEN["Lock-in reference (lia_ref)"]
+    RSW["[ref_sw]<br/>DIO0_P / in1 / in2"] --> PLL["ADPLL"]
+    NCO["NCO 32 bit<br/>lia_ftw"] --> PH["phase φ<br/>(ADPLL after its<br/>first lock)"]
+    PLL --> PH
+    PH --> REF["cos_ref, sin_ref<br/>(fundamental)"]
+    PH --> HRM["× (lia_harm+1)<br/>+ lia_phase"] --> LO["x_ref, y_ref"]
   end
 
-  subgraph LI["Harmonic lock-in"]
-    SIG["[signal_sw]<br/>signal_i"] --> MUL["× references"] --> LPF["LPF A+B<br/>(lpf_F0..F3)"] --> AMP["× 2^sg_amp<br/>sat 14"]
-    AMP --> XY["Xo, Yo, F1o, F2o, F3o"]
+  subgraph LI["Lock-in"]
+    SIG["[signal_sw]<br/>signal_i"] --> MUL["× x_ref, × y_ref"] --> LPF["LPF A+B<br/>(lpf_F0)"] --> AMP["× 2^sg_amp0<br/>sat 14"]
+    AMP --> XY["Xo, Yo"]
   end
 
   IN1 & IN2 & SUB & AUX([aux_A, aux_B]) --> SIG
-  REF --> MUL
+  IN1 & IN2 --> RSW
+  LO --> MUL
 
   XY --> ERR["[error_sw] − error_offset<br/>= error"]
   IN1 & SUB --> ERR
@@ -198,29 +209,35 @@ flowchart LR
   PB --> CB["ctrl_B = PID B + Ramp B + jump B"]
   RB --> CB
 
-  CA & CB & ERR & REF & AUX & IN1 & IN2 --> O1["[out1_sw] + mod_out1·cos_ref"] --> OUT1([OUT1])
-  CA & CB & ERR & REF & AUX & IN1 & IN2 --> O2["[out2_sw] + mod_out2·sin_ref"] --> OUT2([OUT2])
+  CA & CB & ERR & REF & LO & AUX & IN1 & IN2 --> O1["[out1_sw] + mod_out1·cos_ref"] --> OUT1([OUT1])
+  CA & CB & ERR & REF & LO & AUX & IN1 & IN2 --> O2["[out2_sw] + mod_out2·cos_ref"] --> OUT2([OUT2])
 
-  CA & CB & ERR & XY & REF & RA & RB & PA & PB --> SC["[oscA_sw], [oscB_sw]"] --> OSC([scope ch 1, ch 2])
+  CA & CB & ERR & XY & REF & LO & PLL & RA & RB & PA & PB --> SC["[oscA_sw], [oscB_sw]"] --> OSC([scope ch 1, ch 2])
 ```
 
 Main points (with the lines of `lock.v`):
 
-- **Lock-in** (l. 725-908): `signal_i` is multiplied by the five references (DSP multipliers), filtered by two
-  cascaded first-order low-pass filters per line (A and B, `LP_filter3`), scaled by 2^`sg_amp` and saturated
-  to 14 bits. X and Y use `cos_ref` and `sin_ref` with 38-bit paths (10 more bits of resolution) and share
-  `lpf_F0`/`sg_amp0`; F1, F2 and F3 use `cos_1f`, `cos_2f`, `cos_3f` and have their own filter and gain.
-- **Error** (l. 555-580): one of 0, Xo, Yo, F1o, F2o, F3o, in1, in1−in2, minus `error_offset`; its mean and
+- **Lock-in reference** (`i_lia_ref`, l. 603-654; `lock/lia_ref.v`): one 32-bit phase, from the internal NCO
+  (`lia_ftw`) or, with `ref_sw` ≠ 0 and after the first lock of the ADPLL (`loc_ext`), from the ADPLL locked to the
+  rising edges of DIO0_P / IN1 / IN2. It feeds `cos_ref`/`sin_ref` (fundamental: the modulation of **both** outputs
+  since 2.1.0, and the Ext Trig "ref. period") and, multiplied by `lia_harm`+1 on 32 bits (2.1.0; minus
+  N·`pll_phase_off` with the ADPLL, 2.1.0-rc2) and shifted by `lia_phase`, `x_ref`/`y_ref`. Details:
+  [App.md](App.md#lock-in-reference).
+- **Lock-in** (l. 786-840): `signal_i` is multiplied by `x_ref` and `y_ref` (DSP multipliers, after a 1-clk register),
+  filtered by two cascaded first-order low-pass filters per line (A and B, `LP_filter3`, 38-bit paths), scaled by
+  2^`sg_amp0` and saturated to 14 bits. X and Y share `lpf_F0`/`sg_amp0`. The F1..F3 lines of the base App were
+  removed.
+- **Error** (l. 569-600): one of 0, Xo, Yo, in1, in1−in2, minus `error_offset`; its mean and
   square are accumulated over 2²⁷ ticks for the Monitor.
-- **PIDs** (l. 913-1007): each PID takes a signal (`pidX_sw`), computes P, I, D (`lock_pid_block.v`) and its
+- **PIDs** (l. 930-1025): each PID takes a signal (`pidX_sw`), computes P, I, D (`lock_pid_block.v`) and its
   output is forced to 0 (and the integrator reset) when the lock control disables it.
-- **Control signals** (l. 279-286): `ctrl_A = pidA_out + ramp_A + jumpA`, `ctrl_B = pidB_out + ramp_B + jumpB`,
+- **Control signals** (l. 292-299): `ctrl_A = pidA_out + ramp_A + jumpA`, `ctrl_B = pidB_out + ramp_B + jumpB`,
   saturated.
-- **Outputs** (l. 377-448): any of 16 signals, plus the modulation (`mod_out1·cos_ref`, `mod_out2·sin_ref`)
-  when `mod_outX ≥ 0`, saturated.
-- **Scope** (l. 291-349): two 25-input selectors; external trigger from `trig_sw` (l. 352-372).
-- **Bus interface** (`[FPGA MEMORY DOCK]`, l. 1014-1315): registers written by the PS and the read
-  multiplexer. Since v2.3.17 the read-only signals are read from registered copies (`*_rd`, l. 873-904) and
+- **Outputs** (l. 389-470): any of 16 signals, plus the modulation (`mod_out1·cos_ref`, `mod_out2·cos_ref`; out2 had
+  `sin_ref` up to 2.0.3) when `mod_outX ≥ 0`, saturated.
+- **Scope** (l. 306-354): two 25-input selectors; external trigger from `trig_sw` (l. 360-386).
+- **Bus interface** (`[FPGA MEMORY DOCK]`, l. 1031-1346): registers written by the PS and the read
+  multiplexer. Since v2.3.17 the read-only signals are read from registered copies (`*_rd`, l. 887-921) and
   `sys_rdata` is loaded only during a read and then held, because the PS side of the bus (`sys_bus_cdc`) takes it
   asynchronously some cycles later; the copies are not used by the real-time loop
   ([FPGA.md](FPGA.md#lock-module-0x40600000)).

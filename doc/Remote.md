@@ -1,6 +1,6 @@
 # Remote control
 
-How to control `lock_in+pid_plus` **v2.3.24** (branch `master`) from a program, without the web page. The registers are
+How to control `lock_in+pid_plus` **v2.1.0** (branch `master`) from a program, without the web page. The registers are
 described in [FPGA.md](FPGA.md); the meaning of each instrument in [App.md](App.md).
 
 - [Options](#options)
@@ -18,6 +18,7 @@ described in [FPGA.md](FPGA.md); the meaning of each instrument in [App.md](App.
   - [`POST /data` made by each function](#post-data-made-by-each-function)
 - [Recipes](#recipes)
   - [Configure the lock-in](#configure-the-lock-in)
+  - [Lock-in reference: frequency, harmonic, external reference](#lock-in-reference-frequency-harmonic-external-reference)
   - [Configure a PID and the ramp](#configure-a-pid-and-the-ramp)
   - [Close and check a lock](#close-and-check-a-lock)
   - [Read an oscilloscope acquisition](#read-an-oscilloscope-acquisition)
@@ -272,7 +273,7 @@ rp.plot_meas()
 rp.scope_auto()                   # give the scope back to the web page (Auto)
 ```
 
-![acquire('A_rising', dec=256, trig_pos=20) of cos_ref / sin_ref on the board (v2.3.15)](.Remote/acquire_A_rising_cos_ref.png)
+![acquire('A_rising', dec=256, trig_pos=20) of cos_ref / sin_ref on the board (base App lock_in+pid_harmonic v2.3.15, 49.6 kHz: the same in this App with its default frequency)](.Remote/acquire_A_rising_cos_ref.png)
 
 | Method | What it does |
 |---|---|
@@ -329,13 +330,15 @@ Added in v2.3.15 (each one writes only the arguments given and returns the resul
 
 | Method | What it does |
 |---|---|
-| `rp.set_signal(sw)` | lock-in input `signal_sw` (`'in1'`, `'in2'`, `'in1-in2'`, `'cos_ref'`, `'sin_ref'`, `'cos_1f'`, `'aux_A'`, `'Ramp A'`) |
-| `rp.get_freq()`, `rp.get_period()`, `rp.set_freq(hp)`, `rp.set_freq_hz(f)` | modulation frequency (`gen_mod_hp` 0..16383; `set_freq_hz` takes the closest value, 3.03 Hz .. 49.603 kHz) |
-| `rp.set_phase(val)` | phase of `cos_1f..3f`, 0..2519 (returns degrees) |
-| `rp.set_modulation_amplitud(val, ch='out1')` | `mod_out1`/`mod_out2` (−1 off .. 8191; returns the amplitude in V, `val/16384`) |
-| `rp.set_lpf(tau_exponent, order, line)`, `rp.get_lpf(line=None)` | low-pass filters: τ = 8 ns·2^tau_exponent (14..29), order 0..2, `line` `'ref'` (X,Y), 1, 2, 3, `'all'` or a list |
-| `rp.set_gain(line, amp)` | `sg_amp0..3` (exponent or label `'x32'`; returns the factor) |
-| `rp.get_XY(units='V', F=False)` | X, Y (and F1..F3) from the 28-bit registers, read at the same instant (`read_ctrl[0]`). X from `cos_ref` (in phase), Y from `sin_ref` |
+| `rp.set_signal(sw)` | lock-in input `signal_sw` (`'in1'`, `'in2'`, `'in1-in2'`, `'cos_ref'`, `'sin_ref'`, `'x_ref'`, `'aux_A'`, `'Ramp A'`) |
+| `rp.get_freq()`, `rp.get_period()`, `rp.set_freq(ftw)`, `rp.set_freq_hz(f)` | frequency of the internal reference (`lia_ftw`: f = ftw · 125 MHz / 2³²; `set_freq` takes the word, 0..2³¹; `set_freq_hz` the closest value, 0 .. 62.5 MHz in 0.0291 Hz steps; both return the frequency set in Hz). `get_freq()` is the internal DDS, not the ADPLL (see `get_pll()`) |
+| `rp.set_phase(val)` | demodulation phase `lia_phase` of `x_ref` / `y_ref`, 0..16383 (16384 = 360°; returns degrees); on the harmonic |
+| `rp.set_harmonic(mult)`, `rp.get_harmonic()` | **2.1.0**: X / Y demodulate at `mult` × the reference frequency, `mult` 1..32 (writes `lia_harm = mult − 1`; `ValueError` outside 1..32) / read it back (`lia_harm + 1`) |
+| `rp.set_reference(src)`, `rp.get_pll()` | source of the reference `ref_sw`: `'internal'`, `'DIO0_P'`, `'IN1'`, `'IN2'` (or 0..3; returns the label) / state of the ADPLL: dict `locked`, `ref_lost`, `state` (`'MEAS'`, `'DIV'`, `'ALIGN'`, `'TRACK'`), `n_reacq`, `loc_ext` (the oscillators follow the ADPLL), `out_ext` (= `loc_ext` since 2.1.0, kept for compatibility), `f` (measured, Hz), `period` (clk), `err_deg`. 2.1.0: `set_reference()` has no `out_follow` argument any more |
+| `rp.set_modulation_amplitud(val, ch='out1')` | `mod_out1`/`mod_out2` (−1 off .. 8191; returns the amplitude in V, `val/16384`); both add `cos_ref` since 2.1.0 |
+| `rp.set_lpf(tau_exponent, order, line='ref')`, `rp.get_lpf(line=None)` | low-pass filter of X and Y (`lpf_F0`): τ = 8 ns·2^tau_exponent (14..29), order 0..2; `line` only `'ref'` / 0 (F1..F3 do not exist: `ValueError`) |
+| `rp.set_gain(line, amp)` | `sg_amp0` (`line` `'ref'`; exponent or label `'x32'`; returns the factor) |
+| `rp.get_XY(units='V', F=False)` | X, Y from the 28-bit registers, read at the same instant (`read_ctrl[0]`). X with `x_ref` (in phase), Y with `y_ref`; `F=True` raises `ValueError` |
 | `rp.set_pid(pid='A', sw, sp, kp, ki, kd, PSR, ISR, DSR, SAT, ctrl)`, `rp.get_pid(pid)`, `rp.pid_reset(pid)` | PID A / B (labels accepted: `PSR='/1024'`, `ISR='537 ms'`); `get_pid` adds `in`, `out` and the effective `enabled` from `lock_status`; `pid_reset` pulses the integrator reset |
 | `rp.set_ramp(step, low, high, enable, sawtooth, direction, B_factor, reset)`, `rp.get_ramp()` | ramp registers (`step` = `ramp_step`: a **smaller** step is a **faster** ramp) |
 | `rp.set_manual(ramp, pidA, pidB)` | manual enables (`lock_control` bits 4:2, the *Scan enable* / *PID A* / *PID B* buttons); a change while LOCKED releases the lock |
@@ -368,8 +371,10 @@ each helper are shown where they matter, with the `lock_get` / `lock_set` helper
 
 ```python
 rp.set_signal('in1')                              # lock-in input (signal_sw = 0)
-rp.set_freq(0)                                    # modulation 125e6/2520 = 49.6 kHz (gen_mod_hp = 0)
-rp.set_phase(0)                                   # phase of cos_1f..3f (2520 = 360 deg)
+rp.set_freq_hz(49603.17)                          # reference 49603.1716 Hz (lia_ftw = 1704352, the default)
+rp.set_reference('internal')                      # internal DDS (ref_sw = 0)
+rp.set_harmonic(1)                                # demodulate at the fundamental (lia_harm = 0)
+rp.set_phase(0)                                   # demodulation phase of x_ref / y_ref (16384 = 360 deg)
 rp.set_modulation_amplitud(100, ch='out1')        # add cos_ref with ~50 counts (~6 mV) to OUT1 (mod_out1)
 rp.set_lpf(tau_exponent=15, order=2, line='ref')  # X,Y: tau = 8 ns * 2**15 = 262 us (lpf_F0 = 2<<4 | 1)
 rp.set_gain('ref', 'x32')                         # Xo, Yo gain x32 (sg_amp0 = 5)
@@ -386,6 +391,38 @@ r = lock_get('X_28', 'Y_28')
 lock_set('read_ctrl', 0)
 X, Y = r['X_28'] / 2**11 / 8192, r['Y_28'] / 2**11 / 8192    # volts, amplitude of each component
 ```
+
+### Lock-in reference: frequency, harmonic, external reference
+
+```python
+print(rp.set_freq_hz(10e3))          # 9999.9888 Hz (lia_ftw = 343597)
+rp.set_harmonic(2)                   # X / Y at 2 x 10 kHz = 20 kHz (lia_harm = 1); out1 / out2 stay at 10 kHz
+print(rp.get_harmonic(), rp.lock.lia_harm)    # 2 1
+rp.set_phase(4096)                   # 90 deg on the harmonic
+rp.set_harmonic(1)                   # back to the fundamental: x_ref == cos_ref (with phase 0)
+
+# external reference on IN2 (a signal independent of OUT1 / OUT2)
+rp.lock.ref_hyst = 40                # comparator hysteresis (counts)
+rp.set_reference('IN2')              # the ADPLL measures, aligns and locks; until then: internal DDS
+import time; time.sleep(0.5)        # acquisition (16 periods) + 64 edges to lock: wait longer for a low f
+st = rp.get_pll()
+print(st['locked'], st['loc_ext'], st['f'], st['err_deg'])   # True True <f of IN2> <small error>
+print(rp.lock.pll_status)            # 397 = followed, TRACK, locked
+```
+
+By register (`requests` only): `lock_set('lia_harm', N)` with N = 0..31 (`lia_harm` reads back 5 bits),
+`lock_set('ref_sw', 3)`, `lock_get('pll_status', 'pll_ftw', 'pll_err')`; `0x1D0` (old `ref_out_ext`) is not in
+`c/lock.txt` any more and reads 0 by address. Notes:
+
+- After the first lock of the ADPLL **both outputs and X / Y follow the external reference** (2.1.0: there is no option
+  to keep the output on the internal DDS). Do not use a reference that comes back from OUT1 / OUT2 through the system:
+  the ADPLL would follow itself. Symptom: `loc_ext` true and not `locked`, or `n_reacq` = 7 (the page shows a red
+  warning).
+- `pll_lat_comp` is 184 by default since 2.1.0. A config saved with 2.0.x (`load_params()` of a `.npy`, or a page config)
+  can write 152 back: X then lags 2 clk; write 184.
+- With N > 0 and an external reference, the phase of the harmonic at the edge of the reference is `pll_phase_off` (as
+  for N = 0): no extra phase to set with `set_phase()` for a signal in phase with the reference.
+- Details: [App.md](App.md#lock-in-reference), registers in [FPGA.md](FPGA.md#lock-in-reference-lock_inpid_plus).
 
 ### Configure a PID and the ramp
 
@@ -515,6 +552,7 @@ On the board (`ssh root@rp-XXXXXX.local`), in `/opt/redpitaya/www/apps/lock_in+p
 c/lock                      # all lock registers
 c/lock in1 in2 out1 out2    # read some
 c/lock oscA_sw 12 in1       # write and read
+c/lock lia_harm 2 pll_status # 2.1.0: demodulate at 3f, read the ADPLL state
 c/osc                       # scope registers (21, with TrgUnlock)
 c/osc dump                  # buffers + registers
 python3 py/lock_from_registers.py --status

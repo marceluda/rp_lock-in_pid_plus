@@ -1,7 +1,10 @@
 # FPGA register map
 
-Register map of the FPGA design of `lock_in+pid_plus` **v2.3.24** (branch `master`, Vivado 2020.1,
-RedPitaya-FPGA project `v0.94`, model Z10 / STEMlab 125-14).
+Register map of the FPGA design of `lock_in+pid_plus` **v2.1.0** (branch `master`, Vivado 2020.1,
+RedPitaya-FPGA project `v0.94`, model Z10 / STEMlab 125-14). The map is the one of `lock_in+pid_harmonic` v2.3.30
+with the registers of the harmonic generator and of F1..F3 removed (holes that read 0, the other addresses do not
+move) and the registers of the new lock-in reference at 0x18C–0x1D4
+([Lock-in reference](#lock-in-reference-lock_inpid_plus)).
 
 All registers are 32-bit words on the AXI general purpose bus of the Zynq, accessed from Linux through
 `/dev/mem` (the C controller, the `c/lock` and `c/osc` tools, `py/hugo.py`). Every block is acknowledged
@@ -11,6 +14,7 @@ on the bus; unused addresses read 0.
 - [Number formats](#number-formats)
 - [Lock module (0x40600000)](#lock-module-0x40600000)
   - [Bit fields](#bit-fields)
+  - [Lock-in reference](#lock-in-reference-lock_inpid_plus) (`lia_*`, `ref_*`, `pll_*`; [`pll_status`](#pll_status-0x1b8))
   - [Selector values](#selector-values)
 - [Oscilloscope (0x40100000)](#oscilloscope-0x40100000)
 - [Other blocks](#other-blocks)
@@ -106,7 +110,7 @@ report: worst path to `sys_rdata` −10.035 ns → +1.892 ns, design WNS −10.0
 | `0x030` | 12 | `rl_signal_sw` | RW | 3 | u | 0..7 | 0 | Re-lock: signal compared with `rl_signal_threshold` (0 in1, 1 in2, 2 in1−in2, 3 aux_A, 4 aux_B, 5..7 → 0). |
 | `0x034` | 13 | `rl_signal_threshold` | RW | 14 | s | -8192..8191 | 0 | Re-lock: out of lock when `signal < rl_signal_threshold`. |
 | `0x038` | 14 | `rl_config` | RW | 3 | u | 0..7 | 0 | Re-lock: `[0]` enable error threshold, `[1]` enable signal threshold, `[2]` relock reset. |
-| `0x03C` | 15 | `rl_state` | R | 5 | u | 0..0 | — | **Always reads 0** (`lock.v` l. 133, `assign rl_state = 5'b0`; `lock.txt` 0..0 since v2.3.15). Intended: `[state, signal_fail, error_fail, locked]`. |
+| `0x03C` | 15 | `rl_state` | R | 5 | u | 0..0 | — | **Always reads 0** (`lock.v` l. 145, `assign rl_state = 5'b0`; `lock.txt` 0..0 since v2.3.15). Intended: `[state, signal_fail, error_fail, locked]`. |
 | `0x040` | 16 | `sf_jumpA` | RW | 14 | s | -8192..8191 | 0 | Step-response measurement: value added to `ctrl_A` during the step. |
 | `0x044` | 17 | `sf_jumpB` | RW | 14 | s | -8192..8191 | 0 | Same for `ctrl_B`. |
 | `0x048` | 18 | `sf_config` | RW | 5 | u | 0..31 | 0 | Step response: `[0]` start, `[1]` freeze PID A output, `[2]` freeze PID A integrator, `[3]` freeze PID B output, `[4]` freeze PID B integrator (during the step). |
@@ -131,78 +135,94 @@ to 4294967295 (v2.3.16). If the page later rewrites the lock registers it writes
 | `0x04C` | 19 | `signal_sw` | RW | 3 | u | 0..7 | 0 (in1) | Input of the lock-in (`signal_i`). See [selector values](#lock-in-input-signal_sw). |
 | `0x050` | 20 | `signal_i` | R | 14 | s | -8192..8191 | — | Lock-in input. Frozen by `read_ctrl[0]`. |
 | `0x054` | 21 | `sg_amp0` | RW | 5 | u | 0..31 (UI: 0..19) | 0 | Gain of `Xo`, `Yo`: ×2^`sg_amp0`. |
-| `0x058` | 22 | `sg_amp1` | RW | 4 | u | 0..15 (UI: 0..9) | 0 | Gain of `F1o`: ×2^`sg_amp1`. |
-| `0x05C` | 23 | `sg_amp2` | RW | 4 | u | 0..15 (UI: 0..9) | 0 | Gain of `F2o`. |
-| `0x060` | 24 | `sg_amp3` | RW | 4 | u | 0..15 (UI: 0..9) | 0 | Gain of `F3o`. |
-| `0x064` | 25 | `lpf_F0` | RW | 6 | u | 0..63 | 32 | Low-pass filter of X and Y: `[3:0]` time constant, `[5:4]` order. See [bit fields](#lpf_f0-to-lpf_f3-0x064-0x070). |
-| `0x068` | 26 | `lpf_F1` | RW | 6 | u | 0..63 | 32 | Low-pass filter of F1. |
-| `0x06C` | 27 | `lpf_F2` | RW | 6 | u | 0..63 | 32 | Low-pass filter of F2. |
-| `0x070` | 28 | `lpf_F3` | RW | 6 | u | 0..63 | 32 | Low-pass filter of F3. |
+| `0x058`..`0x060` | 22..24 | — | | | | | | Hole, reads 0 (`sg_amp1..3`, gains of F1o..F3o of `lock_in+pid_harmonic`). |
+| `0x064` | 25 | `lpf_F0` | RW | 6 | u | 0..63 | 32 | Low-pass filter of X and Y: `[3:0]` time constant, `[5:4]` order. See [bit fields](#lpf_f0-0x064). |
+| `0x068`..`0x070` | 26..28 | — | | | | | | Hole, reads 0 (`lpf_F1..3` of `lock_in+pid_harmonic`). |
 | `0x074` | 29 | `error_sw` | RW | 3 | u | 0..7 | 0 | Signal used as `error`. See [selector values](#error-signal-error_sw). |
 | `0x078` | 30 | `error_offset` | RW | 14 | s | -8192..8191 | 0 | Subtracted from the selected signal: `error = sel − error_offset` (no saturation, 14-bit wrap; `lock.v` l. 570-573). |
 | `0x07C` | 31 | `error` | R | 14 | s | -8192..8191 | — | Error signal. Frozen by `read_ctrl[0]`. |
 | `0x080` | 32 | `error_mean` | R | 32 | s | int32 | — | Sum of `error` over 2²⁷ ticks (1.074 s) / 2⁹. Mean in counts = `error_mean / 2^18` (`src/lock.c` l. 440). |
 | `0x084` | 33 | `error_std` | R | 32 | s | int32 | — | Sum of `|error|²` over 2²⁷ ticks / 2²². Mean square = `error_std / 32`; std = √(mean square − mean²) (`src/lock.c` l. 441-442). |
-| `0x088` | 34 | `mod_out1` | RW | 14 | s | -1..8191 | −1 | Amplitude of the modulation (`cos_ref`) added to OUT1. **Negative = off.** Added amplitude ≈ `mod_out1 / 2` counts (see [App.md](App.md#modulation-generator)). |
-| `0x08C` | 35 | `mod_out2` | RW | 14 | s | -1..8191 | −1 | Same for OUT2, with `cos_ref` (lock_in+pid_plus 2.1.0; `sin_ref` up to 2.0.3). |
-| `0x090` | 36 | `gen_mod_phase` | RW | 12 | u | 0..2519 | 0 | Phase of `cos_1f`, `cos_2f`, `cos_3f` with respect to `cos_ref`, in units of 360°/2520 = 0.143°. |
-| `0x094` | 37 | `gen_mod_hp` | RW | 14 | u | 0..16383 | 0 | Modulation period: f = 125 MHz / (2520 · (`gen_mod_hp` + 1)) → 49.603 kHz .. 3.03 Hz. |
-| `0x0C0` | 48 | `sin_ref` | R | 14 | s | ±4094 | — | Sine reference (quadrature). |
-| `0x0C4` | 49 | `cos_ref` | R | 14 | s | ±4094 | — | Cosine reference (phase 0). |
-| `0x0C8` | 50 | `cos_1f` | R | 14 | s | ±4094 | — | Cosine at 1f, phase-shifted by `gen_mod_phase`. |
-| `0x0CC` | 51 | `cos_2f` | R | 14 | s | ±4094 | — | Cosine at 2f, phase-shifted. |
-| `0x0D0` | 52 | `cos_3f` | R | 14 | s | ±4094 | — | Cosine at 3f, phase-shifted. |
-| `0x0EC` | 59 | `X_28` | R | 28 | s | ±2²⁷ | — | Demodulated in-phase component (from **`cos_ref`**, `lock.v` l. 790), before `sg_amp0`. Frozen by `read_ctrl[0]`. |
-| `0x0F0` | 60 | `Y_28` | R | 28 | s | ±2²⁷ | — | Demodulated quadrature component (from **`sin_ref`**). Frozen. |
-| `0x0F4` | 61 | `F1_28` | R | 28 | s | ±2²⁷ | — | Demodulated with `cos_1f`. Frozen. |
-| `0x0F8` | 62 | `F2_28` | R | 28 | s | ±2²⁷ | — | Demodulated with `cos_2f`. Frozen. |
-| `0x0FC` | 63 | `F3_28` | R | 28 | s | ±2²⁷ | — | Demodulated with `cos_3f`. Frozen. |
+| `0x088` | 34 | `mod_out1` | RW | 14 | s | -1..8191 | −1 | Amplitude of the modulation (`cos_ref`) added to OUT1. **Negative = off.** Added amplitude ≈ `mod_out1 / 2` counts (see [App.md](App.md#inputs-and-outputs)). |
+| `0x08C` | 35 | `mod_out2` | RW | 14 | s | -1..8191 | −1 | Same for OUT2, also with **`cos_ref`** since 2.1.0 (`sin_ref` up to 2.0.3; `lock.v` l. 443-445). |
+| `0x090`, `0x094` | 36, 37 | — | | | | | | Hole, reads 0 (`gen_mod_phase`, `gen_mod_hp` of `lock_in+pid_harmonic`; the frequency is `lia_ftw`, 0x18C). |
+| `0x0C0` | 48 | `sin_ref` | R | 14 | s | ±4095 | — | Output reference, sine (quadrature), fundamental. |
+| `0x0C4` | 49 | `cos_ref` | R | 14 | s | ±4095 | — | Output reference, cosine (the modulation of out1 / out2), fundamental. |
+| `0x0C8`..`0x0D0` | 50..52 | — | | | | | | Hole, reads 0 (`cos_1f`, `cos_2f`, `cos_3f`). |
+| `0x0EC` | 59 | `X_28` | R | 28 | s | ±2²⁷ | — | Demodulated in-phase component (with **`x_ref`**, `lock.v` l. 804-822), before `sg_amp0`. Frozen by `read_ctrl[0]`. |
+| `0x0F0` | 60 | `Y_28` | R | 28 | s | ±2²⁷ | — | Demodulated quadrature component (with **`y_ref`**). Frozen. |
+| `0x0F4`..`0x0FC` | 61..63 | — | | | | | | Hole, reads 0 (`F1_28`..`F3_28`). |
 
 The 28-bit outputs scale as `X_28 ≈ A · 2^11`, where `A` is the amplitude (in counts) of the component of
-`signal_i` in phase with `cos_ref` (derived from the RTL, `lock.v` l. 769-790; the same factor is used by
-`control_finn.py` `get_XY()`: `V = X_28 / 2^11 / 8192`).
+`signal_i` in phase with `x_ref` (references ±4095 ≈ 2^12, products shifted; `lock.v` l. 795-823; the same factor is
+used by `control_finn.py` `get_XY()`: `V = X_28 / 2^11 / 8192`). With *Harmonic* N+1 that is the component at
+(N+1)·f.
 
 ### Lock-in reference (lock_in+pid_plus)
 
-`lock/lia_ref.v` (v0.9.0). Replaces `gen_mod_h.v`: the registers `gen_mod_phase` (0x90), `gen_mod_hp` (0x94), `cos_1f..3f`
-(0xC8–0xD0), `sg_amp1..3` (0x58–0x60), `lpf_F1..3` (0x68–0x70) and `F1_28..F3_28` (0xF4–0xFC) **no longer exist** (they read
-0; the descriptions of them in this page are the ones of `lock_in+pid_harmonic`). `cos_ref` (0xC4) / `sin_ref` (0xC0) are the
-output reference (DDS, ±4095); `X_28` / `Y_28` are demodulated with `x_ref` / `y_ref`. Since v2.0.0, with `ref_sw` ≠ 0 the output reference
-`cos_ref` / `sin_ref` (Modulation on out1 / out2) also takes the phase of the ADPLL (fixed phase to the external reference,
-not moved by `lia_phase`; in NO REF it keeps the holdover frequency). Since 2.0.0-rc2 only after the first lock of the
-ADPLL (`loc_ext`, bit 8 of `pll_status`): until then everything runs on the internal DDS. (2.0.0-rc3 .. 2.0.3: the output
-reference followed only with `ref_out_ext` = 1; removed in 2.1.0, the output and `x_ref` / `y_ref` always follow the same
-phase, 0x1D0 is a hole.) Since 2.1.0 Modulation adds `cos_ref` to out1 **and** out2, and `x_ref` / `y_ref` run at
-(`lia_harm`+1) times the frequency of `cos_ref`: x_ref = cos((N+1)·φ + lia_phase), the multiplication done on the 32-bit
-phase (acc of the NCO / ADPLL) and then truncated to 14 bits. With the ADPLL (2.1.0-rc2) the harmonic is (N+1)·acc − N·{pll_phase_off, 16'h0}: at the edge of the reference it has the phase `pll_phase_off` for any N (x_ref follows sin((N+1)θ) for a reference sin(θ) with −90°); `pll_lat_comp` is not compensated (a delay, its phase scales with N+1). Latency phase → references 6 clk (4 up to 2.0.3, the same for
-cos/sin and x/y: with N = 0, x_ref = cos_ref), so `pll_lat_comp` default 184 (11.5 clk, was 152).
+`lock/lia_ref.v` (new in v0.9.0; harmonic and single oscillator selection in v2.1.0). It replaces `gen_mod_h.v` of
+`lock_in+pid_harmonic`: the registers `gen_mod_phase` / `gen_mod_hp` (0x90, 0x94), `cos_1f..3f` (0xC8–0xD0),
+`sg_amp1..3` (0x58–0x60), `lpf_F1..3` (0x68–0x70) and `F1_28..F3_28` (0xF4–0xFC) no longer exist (holes that read 0).
+What each register does, in physical units: [App.md](App.md#lock-in-reference). Writes `lock.v` l. 1198-1216, reads
+l. 1323-1341, reset values l. 1099-1110; ranges of `c/lock.txt` (indices 99..117).
 
-| Offset | Name | Bits | R/W | Reset | Description |
-|---|---|---|---|---|---|
-| 0x18C | `lia_ftw` | 32 u | RW | 1704352 | frequency of the reference: f = ftw·125e6/2^32 (49.603 kHz) |
-| 0x190 | `lia_phase` | 14 u | RW | 0 | phase of x_ref / y_ref (16384 = 360°), on the harmonic (after the multiplication by N+1) |
-| 0x194 | `ref_sw` | 2 u | RW | 0 | reference of x_ref / y_ref: 0 internal DDS, 1 DIO0_P, 2 IN1, 3 IN2 (ADPLL) |
-| 0x198 | `ref_hyst` | 13 u | RW | 40 | hysteresis of the IN1/IN2 comparator (up at x ≥ 0, down at x < −hyst) |
-| 0x19C | `pll_reset` | 1 | RW | 0 | ADPLL reset (since 2.0.0-rc4 a change of `ref_sw` also resets it for one clock) |
-| 0x1A0 | `pll_kp_sh` | 5 u | RW | 3 | kp = 2^−kp_sh |
-| 0x1A4 | `pll_ki_sh` | 5 u | RW | 8 | ki = 2^−ki_sh (critical: 2·kp_sh+2) |
-| 0x1A8 | `pll_phase_off` | 16 s | RW | −16384 | phase of the NCO at the rising edge (65536 = 360°) |
-| 0x1AC | `pll_lat_comp` | 10 u | RW | 184 | latency compensated, clk with 4 fractional bits (11.5 clk; 152 = 9.5 clk up to 2.0.3) |
-| 0x1B0 | `pll_lock_thr` | 15 u | RW | 1024 | lock threshold of \|phase error\| (65536 = 360°) |
-| 0x1B4 | `pll_blank` | 8 u | RW | 32 | blanking of the reference after each change (clk) |
-| 0x1B8 | `pll_status` | 9 u | R | — | {loc_ext, loc_ext, n_reacq[2:0], state[1:0] (0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK), ref_lost, locked}; loc_ext (bit 8): the oscillators (out1/out2 and x_ref/y_ref) follow the ADPLL (set at its first lock, cleared by rst / pll_reset / a change of ref_sw); bit 7 = bit 8 since 2.1.0 (it was out_ext); locked = 397 |
-| 0x1BC | `pll_ftw` | 32 u | R | — | measured frequency: f = ftw·125e6/2^32 |
-| 0x1C0 | `pll_err` | 16 s | R | — | phase error of the last edge (65536 = 360°) |
-| 0x1C4 | `pll_period` | 24 u | R | — | measured period (clk) |
-| 0x1C8 | `x_ref` | 14 s | R | — | local oscillator in phase |
-| 0x1CC | `y_ref` | 14 s | R | — | local oscillator in quadrature |
-| 0x1D0 | — | | | | hole, reads 0 (`ref_out_ext` of 2.0.0-rc3 .. 2.0.3, removed in 2.1.0) |
-| 0x1D4 | `lia_harm` | 5 u | RW | 0 | (2.1.0) N: x_ref / y_ref at (N+1)·f (0 fundamental .. 31 = ×32); the page shows N+1 (Harmonic) |
+| Offset | Idx | Name | R/W | Bits | s/u | Range | Reset | Function |
+|---|---|---|---|---|---|---|---|---|
+| `0x18C` | 99 | `lia_ftw` | RW | 32 | u | 0..2³²−1 (page and `control_finn`: 0..2³¹) | 1704352 | Frequency of the internal reference: f = ftw · 125 MHz / 2³² (0.0291 Hz steps; reset 49603.1716 Hz). The C controller keeps it as two 16-bit parameters `lock_lia_ftw_hi` / `_lo` (its parameters are `float`). |
+| `0x190` | 100 | `lia_phase` | RW | 14 | u | 0..16383 | 0 | Phase of `x_ref` / `y_ref` (16384 = 360°), added **after** the multiplication by N+1: it is the phase on the harmonic. Does not move `cos_ref` / `sin_ref`. |
+| `0x194` | 101 | `ref_sw` | RW | 2 | u | 0..3 | 0 | Reference: 0 internal DDS, 1 DIO0_P, 2 IN1, 3 IN2 (1..3: through the ADPLL). Any change resets the ADPLL for one clock (2.0.0-rc4). |
+| `0x198` | 102 | `ref_hyst` | RW | 13 | u | 0..8191 | 40 | Hysteresis of the IN1 / IN2 comparator: up at x ≥ 0, down at x < −`ref_hyst` (ADC counts). |
+| `0x19C` | 103 | `pll_reset` | RW | 1 | u | 0..1 | 0 | ADPLL reset (held while 1; the page writes 1 and, 300 ms later, 0). |
+| `0x1A0` | 104 | `pll_kp_sh` | RW | 5 | u | 0..31 | 3 | Proportional gain kp = 2^−kp_sh. |
+| `0x1A4` | 105 | `pll_ki_sh` | RW | 5 | u | 0..31 | 8 | Integral gain ki = 2^−ki_sh (critical damping: ki_sh = 2·kp_sh + 2). |
+| `0x1A8` | 106 | `pll_phase_off` | RW | 16 | s | −32768..32767 | −16384 | Phase of the references at the rising edge of the reference (65536 = 360°; −90°: `x_ref` follows a sine). Since 2.1.0-rc2 also the phase of the harmonic at the edge, for any N. |
+| `0x1AC` | 107 | `pll_lat_comp` | RW | 10 | u | 0..1023 | **184** | Latency compensated, clk with 4 fractional bits (184 = 11.5 clk; **152** = 9.5 clk up to 2.0.3, 2 clk less of latency). Not multiplied by N. |
+| `0x1B0` | 108 | `pll_lock_thr` | RW | 15 | u | 0..32767 | 1024 | Locked when \|phase error\| < `pll_lock_thr` for 64 edges in a row (65536 = 360°; 1024 = 5.6°). |
+| `0x1B4` | 109 | `pll_blank` | RW | 8 | u | 0..255 | 32 | Changes of the reference ignored for this many clk after each accepted change (must be < half a period). |
+| `0x1B8` | 110 | `pll_status` | R | 9 | u | 0..511 | — | State of the ADPLL, see [bit fields](#pll_status-0x1b8). Locked and followed: **397**. |
+| `0x1BC` | 111 | `pll_ftw` | R | 32 | u | 0..2³²−1 | — | Frequency measured by the ADPLL: f = ftw · 125 MHz / 2³² (in NO REF: the holdover frequency). |
+| `0x1C0` | 112 | `pll_err` | R | 16 | s | ±32768 | — | Phase error at the last edge (65536 = 360°). |
+| `0x1C4` | 113 | `pll_period` | R | 24 | u | 0..2²⁴−1 | — | Measured period of the reference (clk; max 134 ms). |
+| `0x1C8` | 114 | `x_ref` | R | 14 | s | ±4095 | — | Local oscillator in phase (demodulation of X). |
+| `0x1CC` | 115 | `y_ref` | R | 14 | s | ±4095 | — | Local oscillator in quadrature (demodulation of Y). |
+| `0x1D0` | 116 | — | | | | | | **Hole, reads 0** (2.1.0). It was `ref_out_ext` ("Output follows external reference", 2.0.0-rc3 .. 2.0.3), removed: `reserved_1D0[1]` in `lock_reg_t` of `src/`. A write is ignored. |
+| `0x1D4` | 117 | `lia_harm` | RW | 5 | u | 0..31 | 0 | **(2.1.0)** N, harmonic of the demodulation: `x_ref` / `y_ref` at (N+1) · f (0 = fundamental … 31 = ×32). The page shows N+1 (*Harmonic*, 1..32). With N = 0, `x_ref` == `cos_ref` and `y_ref` == `sin_ref`. |
 
-Selectors that changed: scope (oscA_sw/oscB_sw) 14 `x_ref`, 15 `y_ref`, 16 binary external reference (±8191), 19 ADPLL
-error/4 (±8192 = ±180°), 20 ADPLL locked (±8191), 21 0; out1_sw/out2_sw 5 `x_ref`, 6 `y_ref`, 7 binary reference;
-signal_sw 5 `x_ref`; error_sw / pidX_sw / lock_trig_sw 3..5 = 0; trig_sw bit 3 (8) = period of the local oscillator.
-Limits of the ADPLL (pruebas/DDS): f_ref ≥ ~8.4 Hz, f_ref < 125 MHz/(2·blank) (1.95 MHz with blank 32), P ≥ ~16 clk.
+Phases (`lia_ref.v` l. 23-37, 190-226), with φ the 32-bit phase of the internal NCO or of the ADPLL (once `loc_ext` = 1):
+
+```
+cos_ref = cos(φ),                         sin_ref = sin(φ)                       (fundamental; out1/out2 modulation)
+x_ref   = cos((N+1)·φ − N·po + lia_phase), y_ref   = sin((N+1)·φ − N·po + lia_phase)
+po      = {pll_phase_off, 16'h0} with the ADPLL (loc_ext = 1), 0 with the internal reference   (2.1.0-rc2)
+```
+
+The multiplication by N+1 is done on the 32 bits of the phase (modulo 2³²) and then truncated to the 14 bits of
+`DDS_mem`. Latency from the phase to the four references: 6 clk (4 up to 2.0.3); the fundamental is delayed by the same
+2 registers as the harmonic, so with N = 0 `x_ref` = `cos_ref` on every clock. `pll_lat_comp` 184 compensates it for
+IN1 / IN2; the DIO0_P reference has 1 clk more (4 registers to `ref_bin`), so with the pin 1 clk (8 ns) stays
+uncompensated (200 would compensate it; kept at 184 by decision of the user, CHANGELOG v2.1.0 rc2).
+
+#### `pll_status` (0x1B8)
+
+`{loc_ext, loc_ext, n_reacq[2:0], state[1:0], ref_lost, locked}` (`lia_ref.v` l. 185, `adpll.v`).
+
+| Bit | Name | Meaning |
+|---|---|---|
+| 0 | `locked` | \|phase error\| < `pll_lock_thr` for 64 edges in a row |
+| 1 | `ref_lost` | no edge in 2 periods (NO REF): the ADPLL measures again, its NCO keeps the holdover frequency |
+| 3:2 | `state` | 0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK |
+| 6:4 | `n_reacq` | re-acquisitions (8 edges in a row with a period out of ±1/8), saturates at 7; cleared by a reset / change of `ref_sw` |
+| 7 | `loc_ext` | **= bit 8 since 2.1.0** (it was `out_ext`: out1/out2 on the ADPLL, only with `ref_out_ext` = 1) |
+| 8 | `loc_ext` | the oscillators (`cos_ref`/`sin_ref` → out1/out2, and `x_ref`/`y_ref`) follow the ADPLL. Set at its first lock after selecting the source; cleared by reset, `pll_reset`, `ref_sw` = 0 or a change of `ref_sw` |
+
+Examples: 397 = 0x18D = followed, TRACK, locked (it was 269 / 397 in 2.0.x with *Output* internal / follows); 2 = NO
+REF without a lock yet (internal DDS). `worker.c` uses bit 8 for the Ext Trig "ref. period" of Reset zoom.
+
+Selectors that changed with respect to `lock_in+pid_harmonic` ([tables](#selector-values)): scope 14 `x_ref`, 15 `y_ref`,
+16 binary external reference, 19 ADPLL error / 4, 20 ADPLL locked, 21 0; out1_sw / out2_sw 5 `x_ref`, 6 `y_ref`, 7
+binary reference; signal_sw 5 `x_ref`; error_sw / pidX_sw / lock_trig_sw 3..5 = 0; trig_sw bit 3 = period of the
+fundamental of the reference. Limits of the ADPLL (`pruebas/DDS`): f_ref ≥ ~8.4 Hz, f_ref < 125 MHz/(2·blank) (1.95 MHz
+with blank 32), P ≥ ~16 clk.
 
 ### Ramp (scan)
 
@@ -234,7 +254,7 @@ Ramp period: `T = (ramp_hig_lim − ramp_low_lim) · (ramp_step + 1) · 8 ns · 
 | `0x0E8` | 58 | `oscB` | R | 14 | s | -8192..8191 | Signal sent to scope channel B. |
 | `0x100` | 64 | `cnt_clk` | R | 32 | u | — | Low 32 bits of a 50-bit tick counter (frozen by `read_ctrl[0]`; counts only while `read_ctrl[1] = 1`, otherwise 0). |
 | `0x104` | 65 | `cnt_clk2` | R | 32 | u | 0..2¹⁸−1 | High 18 bits of the same counter. |
-| `0x108` | 66 | `read_ctrl` | RW | 3 | u | 0..7 | `[0]` freeze the copies of `signal_i`, `error`, `X_28`..`F3_28`, `ctrl_A`, `ctrl_B`, `cnt_clk*` (v2.3.17: also held during each bus read); `[1]` run the tick counter; `[2]` unused. Reset 0. |
+| `0x108` | 66 | `read_ctrl` | RW | 3 | u | 0..7 | `[0]` freeze the copies of `signal_i`, `error`, `X_28`, `Y_28`, `ctrl_A`, `ctrl_B`, `cnt_clk*` (v2.3.17: also held during each bus read); `[1]` run the tick counter; `[2]` unused. Reset 0. |
 | `0x174` | 93 | `aux_A` | RW | 14 | s | -8192..8191 | Constant usable as a signal in several selectors (and as a manual offset on an output). Reset 0. |
 | `0x178` | 94 | `aux_B` | RW | 14 | s | -8192..8191 | Same. Reset 0. |
 
@@ -307,7 +327,7 @@ Example from the board: `0x110A` = locked, PID A on, 17 locks (`reportes/lock-in
 
 #### `trig_sw` (0x00C)
 
-`trigger_signals` in `lock.v` l. 352-360. The scope external trigger is a pulse of 8 ticks
+`trigger_signals` in `lock.v` l. 367-375. The scope external trigger is a pulse of 8 ticks
 (`lock/trigger_input.v`, N = 3) on every rising edge of `|(trigger_signals & trig_sw)`. The UI selects one
 bit at a time ("Ext Trig" in the Oscilloscope panel).
 
@@ -317,15 +337,15 @@ bit at a time ("Ext Trig" in the Oscilloscope panel).
 | 0 | 1 | Pin | Digital input DIO0_P (`exp_p_io[0]`) of the extension connector |
 | 1 | 2 | Scan floor | Ramp reaches `ramp_low_lim` |
 | 2 | 4 | Scan ceil | Ramp reaches `ramp_hig_lim` |
-| 3 | 8 | harmonic mod. | Start of each period of the modulation |
+| 3 | 8 | ref. period | Start of each period of the **fundamental** of the reference (`ref_trig` of `lia_ref.v`: wrap of the phase of `cos_ref`, before `lia_phase`; not of the harmonic). Was "harmonic mod." in `lock_in+pid_harmonic` |
 | 4 | 16 | Square mod. | Not implemented (always 0); not in the web menu since v2.3.25 |
 | 5 | 32 | Out of lock | Re-lock condition (debounced) |
 | 6 | 64 | Jump trigger | Start of the step of the step-response measurement |
 | 7 | 128 | Lock control trig | One-tick pulse when the lock state machine enters LOCKED (used by *Capture Lock*) |
 
-#### `lpf_F0` to `lpf_F3` (0x064-0x070)
+#### `lpf_F0` (0x064)
 
-From `lock.v` l. 729-740 and `lock/LP_filter3.v`. Each line has two cascaded first-order filters A and B;
+From `lock.v` l. 777-780 and `lock/LP_filter3.v`. The X & Y line has two cascaded first-order filters A and B;
 a filter is bypassed when bits `[5:4]` of its own 6-bit `tau` input are not 00.
 
 | `[5:4]` | Filter A | Filter B | Order (UI) |
@@ -345,23 +365,23 @@ The labels are the ones of the UI (`index.html`) and of `reg_labels` in
 
 #### Oscilloscope channels (`oscA_sw`, `oscB_sw`)
 
-`muxer_reg5` (`lock.v` l. 291-346). 25..31 → 0.
+`muxer_reg5` (`lock.v` l. 306-354). 25..31 → 0.
 
 | Value | Signal | Value | Signal | Value | Signal |
 |---|---|---|---|---|---|
 | 0 | 0 | 9 | pidB_in | 18 | Yo |
-| 1 | in1 | 10 | PID A out (before the lock enable) | 19 | F1o |
-| 2 | in2 | 11 | PID B out (before the lock enable) | 20 | F2o |
-| 3 | error | 12 | sin_ref | 21 | F3o |
+| 1 | in1 | 10 | PID A out (before the lock enable) | 19 | PLL error: phase error of the ADPLL / 4 (±8192 = ±180°) |
+| 2 | in2 | 11 | PID B out (before the lock enable) | 20 | PLL locked (±8191) |
+| 3 | error | 12 | sin_ref | 21 | 0 |
 | 4 | ctrl_A | 13 | cos_ref | 22 | signal_i |
-| 5 | ctrl_B | 14 | cos_1f | 23 | out1 |
-| 6 | Ramp A | 15 | cos_2f | 24 | out2 |
-| 7 | Ramp B | 16 | cos_3f | | |
+| 5 | ctrl_B | 14 | x_ref | 23 | out1 |
+| 6 | Ramp A | 15 | y_ref | 24 | out2 |
+| 7 | Ramp B | 16 | ext. ref (bin): binary external reference `ref_bin` (±8191) | | |
 | 8 | pidA_in | 17 | Xo | | |
 
 #### Fast outputs (`out1_sw`, `out2_sw`)
 
-`muxer4` (`lock.v` l. 377-423).
+`muxer4` (`lock.v` l. 392-438). The modulation `mod_outX · cos_ref` is added after the selector.
 
 | Value | Signal | Value | Signal |
 |---|---|---|---|
@@ -370,29 +390,31 @@ The labels are the ones of the UI (`index.html`) and of `reg_labels` in
 | 2 | in2 | 10 | PID A out |
 | 3 | in1 − in2 | 11 | PID B out |
 | 4 | error | 12 | ctrl_A |
-| 5 | cos_1f | 13 | ctrl_B |
-| 6 | cos_2f | 14 | aux_A |
-| 7 | cos_3f | 15 | aux_B |
+| 5 | x_ref | 13 | ctrl_B |
+| 6 | y_ref | 14 | aux_A |
+| 7 | ext. ref (bin) | 15 | aux_B |
 
 #### Lock-in input (`signal_sw`)
 
-0 in1, 1 in2, 2 in1 − in2, 3 cos_ref, 4 sin_ref, 5 cos_1f, 6 aux_A, 7 Ramp A (`lock.v` l. 538-551).
+0 in1, 1 in2, 2 in1 − in2, 3 cos_ref, 4 sin_ref, 5 x_ref, 6 aux_A, 7 Ramp A (`lock.v` l. 554-567; 3, 4, 5 through
+registered copies, 1 clk later).
 
 #### Error signal (`error_sw`)
 
-0 → 0, 1 Xo, 2 Yo, 3 F1o, 4 F2o, 5 F3o, 6 in1, 7 in1 − in2 (`lock.v` l. 555-568).
+0 → 0, 1 Xo, 2 Yo, 3..5 → 0 (F1o..F3o removed), 6 in1, 7 in1 − in2 (`lock.v` l. 571-585).
 
 #### PID inputs (`pidA_sw`, `pidB_sw`)
 
-0 error, 1 Xo, 2 Yo, 3 F1o, 4 F2o, 5 F3o, 6 signal_i, 7 Ramp A, 8 in1 − in2, 9 in1, 10 in2, 11 aux_A,
-12 aux_B, 13 cos_ref, 14 sin_ref, 15 → 0 (`lock.v` l. 917-930, the same for PID B).
+0 error, 1 Xo, 2 Yo, 3..5 → 0 (F1o..F3o removed), 6 signal_i, 7 Ramp A, 8 in1 − in2, 9 in1, 10 in2, 11 aux_A,
+12 aux_B, 13 cos_ref, 14 sin_ref, 15 → 0 (`lock.v` l. 934-947, the same for PID B l. 981-994; 13 and 14 through the
+registered copies).
 
 #### Lock trigger signal (`lock_trig_sw`)
 
-0 error, 1 Xo, 2 Yo, 3 F1o, 4 F2o, 5 F3o, 6-8 → 0 (square lock-in, not implemented), 9 signal_i,
-10 Ramp A, 11 aux_A, 12 in1, 13 in2, 14 in1 − in2, 15 PID A out (before the enable) (`lock.v` l. 645-666).
+0 error, 1 Xo, 2 Yo, 3..5 → 0 (F1o..F3o removed), 6-8 → 0 (square lock-in, not implemented), 9 signal_i,
+10 Ramp A, 11 aux_A, 12 in1, 13 in2, 14 in1 − in2, 15 PID A out (before the enable) (`lock.v` l. 693-714).
 
-`in1 − in2` is saturated to 14 bits (`sat14`, `lock.v` l. 535-536).
+`in1 − in2` is saturated to 14 bits (`sat14`, `lock.v` l. 552).
 
 ## Oscilloscope (0x40100000)
 
@@ -425,7 +447,7 @@ and `src/fpga.h`.
 
 Maximum time span of an acquisition: 16384 · 8 ns · Dec (0.131 ms at Dec 1, 68.7 s at Dec 524288).
 
-Lock `osc_ctrl_w` → scope `osc_ctrl_i` (`lock.v` l. 260, `rp_scope_com.v` l. 194-207):
+Lock `osc_ctrl_w` → scope `osc_ctrl_i` (`lock.v` l. 275, `rp_scope_com.v` l. 194-207):
 `[1:0]` = `osc_ctrl` (filter bypass), `[2]` = `stream_cmd[0]` (use the streaming decimation),
 `[19:3]` = `stream_rate`, `[20]` = end of streaming pulse.
 
@@ -436,7 +458,7 @@ Lock `osc_ctrl_w` → scope `osc_ctrl_i` (`lock.v` l. 260, `rp_scope_com.v` l. 1
   `slow_out3_sw`/`slow_out4_sw` are not registers (undeclared nets). There are no slow-output registers in
   the map. See the differences below.
 - **Extension connector:** DIO0_P = external trigger input (bit 0 of `trig_sw`), DIO6_N = ramp direction
-  output, DIO7_N = digital modulation output (always 0, `lock.v` l. 608). If CAN is enabled in the
+  output, DIO7_N = digital modulation output (always 0, `lock.v` l. 656). If CAN is enabled in the
   housekeeping, DIO6_N/DIO7_N go back to CAN TX (`red_pitaya_top.sv` l. 539-546).
 
 ## Register description files (`lock.txt`, `osc.txt`)
@@ -455,7 +477,8 @@ The previous `doc/README.md` (a copy of `lock.txt` as a table) was replaced by t
 
 Checked against `lock.v`, `lock/*.v`, `red_pitaya_top.sv`, `rp_scope_cfg.v`, `rp_scope_com.v`,
 `src/fpga.h`, `src/fpga_lock.h`. The tables above follow the RTL. Reported to devAgent (see
-`docAgent.md`); rows 1-6 and 8 were fixed in v2.3.15 and rows 9-11 in v2.3.18 (kept here as history).
+`docAgent.md`); rows 1-6 and 8 were fixed in v2.3.15 and rows 9-11 in v2.3.18 (kept here as history). Row 12 is of
+`lock_in+pid_plus` 2.1.0.
 
 | # | File | Item | File says | RTL does |
 |---|---|---|---|---|
@@ -463,10 +486,11 @@ Checked against `lock.v`, `lock/*.v`, `red_pitaya_top.sv`, `rp_scope_cfg.v`, `rp
 | 2 | `c/osc.txt`, `c/osc.c` | trigger unlock 0x94 | not present (20 registers, up to 0x4C) | needed on the 2.0 scope to re-arm the trigger. **Fixed in v2.3.15** (`TrgUnlock`, index 37) |
 | 3 | `c/lock.txt` | `osc_ctrl` max | 4294967295 | 2-bit register (0..3). **Fixed in v2.3.15** |
 | 4 | `c/lock.txt` | `pidA_sw`, `pidB_sw` max | 31 | only bits `[3:0]` are used (0..15). **Fixed in v2.3.15** (4-bit registers, max 15) |
-| 5 | `c/lock.txt` | `rl_state` | read-only 0..31 | constant 0 (`lock.v` l. 133). **Fixed in v2.3.15** (0..0) |
+| 5 | `c/lock.txt` | `rl_state` | read-only 0..31 | constant 0 (`lock.v` l. 133 at the time; l. 145 now). **Fixed in v2.3.15** (0..0) |
 | 6 | `c/lock.txt` | `lock_trig_time` max | 4294967295 | only bits `[30:0]` were compared (`lock_ctrl.v`). **Fixed in v2.3.15**: 32-bit counter and comparator |
 | 7 | `c/lock.txt` | `pidX_SAT` | 0..13 | 14-bit register, only `[7:0]` used; consistent in practice |
 | 8 | `lock.v` / `src/fpga_lock.h` comments | `X_28` / `Y_28` | "from sin_ref" / "from cos_ref" | X from `cos_ref`, Y from `sin_ref` (`lock.v` l. 790-791). **Fixed in v2.3.15** |
 | 9 | `lock.v` / `fpga_lock.h` comments | `ctrl_B` | "pidA_out + ramp_B" | `pidB_out + ramp_B + sf_jumpB`. **Fixed in v2.3.18** (`lock.v` l. 1184, 1304 and `fpga_lock.h` l. 769 say `pidB_out + ramp_B`) |
 | 10 | `src/fpga.h` comment | `data_dec` | "bits [16:0]" | 20 bits. **Fixed in v2.3.18** (`src/fpga.h` l. 113: bits [19:0]) |
 | 11 | `fpga/README.md` | scope decimation | "17-bit decimation (max 64k)" | 20 bits (max 512k), as said in the CHANGELOG of v2.3.10. **Fixed in v2.3.18** (`fpga/README.md` l. 66-67: 20 bits; 0.9x: 17 bits, max 64k) |
+| 12 | `index.html` (field `lock_pll_lat_comp`, ADPLL settings) | default of `pll_lat_comp` | `value="152"` and tooltip "152 = 9.5 clk: x_ref in phase with IN1" | reset 184 (11.5 clk) since 2.1.0 (`lock.v` l. 1107, `src/main.c` l. 362, `config_tool.py`). The value shown is overwritten by the parameters of the controller (184), so only the tooltip is wrong. Reported to devAgent (2026-11-12) |

@@ -1,6 +1,6 @@
 # Using the App from the web interface
 
-How to use `lock_in+pid_plus` **v2.3.24** from the browser, panel by panel, and the usual procedures:
+How to use `lock_in+pid_plus` **v2.1.0** from the browser, panel by panel, and the usual procedures:
 scan, see a peak, get an error signal with the lock-in, close a lock and check it. Technical data of each
 instrument is in [App.md](App.md); registers in [FPGA.md](FPGA.md).
 
@@ -8,7 +8,7 @@ instrument is in [App.md](App.md); registers in [FPGA.md](FPGA.md).
 - [Layout of the page](#layout-of-the-page)
 - [Panels](#panels)
   - [Toolbar](#toolbar) · [Oscilloscope](#oscilloscope) · [Outputs](#outputs) ·
-    [Lock-in modules](#lock-in-modules) · [Ramp Controller](#ramp-controller) ·
+    [Lock-in modules](#lock-in-modules) ([Lock-in reference](#lock-in-reference)) · [Ramp Controller](#ramp-controller) ·
     [PIDs modules](#pids-modules) · [Lock Control](#lock-control) · [Streaming](#streaming) ·
     [Right panels and displays](#right-panels-and-displays) · [Slow scans](#slow-scans)
 - [Typing values with units](#typing-values-with-units)
@@ -22,11 +22,15 @@ instrument is in [App.md](App.md); registers in [FPGA.md](FPGA.md).
 - [Several clients and Restart](#several-clients-and-restart)
 - [Known limitations of the interface](#known-limitations-of-the-interface)
 
-The screenshots were taken on RP2 (RedPitaya_OS 2.04-35) with v2.3.24 (the panels, the lock captures, the
-GIF and the Config dialog) and v2.3.14-v2.3.17 (the two Time trigger fields, the config load window, the
-Choose from graph warning and the Restart dialog), against a
-simulated peak made by `dummy_simulator` on a second board, with the test configurations
-`test_files/lock_in+pid_plus__lock_mode.json` and `__scan_mode.json` (see [Procedures](#procedures)). Some
+The screenshots of the *Lock-in reference* panel and of the harmonic were taken on RP2 (RedPitaya_OS 2.04-35) with
+`lock_in+pid_plus` 2.1.0-rc1 (`reportes/lock-in_pid_plus/2026-11-12_1203_v210rc1.md`). **The other screenshots are of
+the base App** `lock_in+pid_harmonic` v2.3.24 (the panels, the lock captures, the GIF and the Config dialog) and
+v2.3.14-v2.3.17 (the two Time trigger fields, the config load window, the Choose from graph warning and the Restart
+dialog): those panels are the same in this App, except the title ("Harmonic lock-in+PID"), the *Harmonic Lock-in*
+display (here *Lock-in*, without F1..F3) and the Ext Trig label "harmonic mod." (here "ref. period"). They were taken
+against a simulated peak made by `dummy_simulator` on a second board, with the test configurations
+`test_files/lock_in+pid_harmonic__lock_mode.json` / `__scan_mode.json` (Apps root); the one of this App is
+`test_files/lock_in+pid_plus__lock_mode.json` (see [Procedures](#procedures)). Some
 screenshots taller than the browser window are two screenshots of the same page joined.
 
 ## Opening the App
@@ -46,7 +50,7 @@ App is already running (e.g. another tab), the page shows its current state. Use
 - **Left column**: the instruments (Oscilloscope, Outputs, Lock Control, Lock-in modules, Ramp Controller, PIDs
   modules, Streaming; Lock Control is below Outputs since v2.3.27). Each title opens or closes its panel.
 - **Centre**: the plot (two Y axes, Channel 1 blue and Channel 2 red), the mouse position, and the
-  *Harmonic Lock-in* display (X, Y, R, φ, F1, F2, F3).
+  *Lock-in* display (X, Y, R, φ).
 - **Right column**: the original scope controls (Trigger, Range, Measure, Gain settings) and the Monitor.
 
 Every change is sent to the board when the field loses focus or Enter is pressed (Escape cancels the edit).
@@ -60,7 +64,7 @@ the last value comes back (up to v2.3.15 an emptied field sent 0).
 | Button | Action |
 |---|---|
 | Autoscale | Rescales the **Y axis** to the data on screen, only in the page. Does not end a lock capture. |
-| Reset zoom, zoom in/out, pan | Plot navigation. A zoom selects the time window of the acquisition (the decimation is chosen from it). Reset zoom (v2.3.21) sets the window from t = 0 to one period of the ramp (Ext Trig = Scan floor / Scan ceil), one period of the modulation (Ext Trig = harmonic mod.) or one whole memory at the current decimation (otherwise); for periods of 1.5 s or more (v2.3.23) the window is 0 … 0.98 × the period, so that every scan is acquired ([Slow scans](#slow-scans)); and Y to −1 … 1 V (raw mode −8192 … 8192); during a lock capture it first ends it, as AUTO, and uses the restored Ext Trig. The Raw Mode button rescales Y the same way. |
+| Reset zoom, zoom in/out, pan | Plot navigation. A zoom selects the time window of the acquisition (the decimation is chosen from it). Reset zoom (v2.3.21) sets the window from t = 0 to one period of the ramp (Ext Trig = Scan floor / Scan ceil), one period of the reference (Ext Trig = ref. period: 2³²/ftw clock cycles, with the ftw of the internal DDS or, once the ADPLL has locked, the measured one) or one whole memory at the current decimation (otherwise); for periods of 1.5 s or more (v2.3.23) the window is 0 … 0.98 × the period, so that every scan is acquired ([Slow scans](#slow-scans)); and Y to −1 … 1 V (raw mode −8192 … 8192); during a lock capture it first ends it, as AUTO, and uses the restored Ext Trig. The Raw Mode button rescales Y the same way. |
 | Mouse wheel on the plot (v2.3.22) | Zoom centred on the mouse, 1.5× per step. **No key:** both axes (time and the two Y axes). **SHIFT** held: time axis only (the cursor becomes a horizontal double arrow ↔). **ALT** held: Y axes only (vertical double arrow ↕; in raw mode the Y range is in counts). The time window is sent to the controller once the wheel stops (250 ms), which chooses the decimation as for any zoom; it stays between 20 ns and 68.7 s (one memory at the largest decimation). The Y zoom is only in the page (range 1/2048 … 1000 × full scale). During a lock capture (Capture Lock) the wheel zoom is only in the page and does not touch the scope; ending the capture restores the window saved before it. The wheel on the number fields is not affected (SHIFT ×10, CTRL ×100). |
 | Channel 1 / Channel 2 | Show or hide each channel. |
 | Stop | Stops the acquisition. |
@@ -74,11 +78,12 @@ the last value comes back (up to v2.3.15 an emptied field sent 0).
 
 ![Oscilloscope panel](.Usage/panel_oscilloscope_scan.jpg)
 
-- **OscA / OscB**: signal shown on Channel 1 / Channel 2 (any of 25 internal signals:
-  in1, in2, error, ctrl_A, ctrl_B, Ramp A/B, PID inputs/outputs, references, Xo, Yo, F1o..F3o, signal_i,
-  out1, out2). The fast inputs are seen with `in1`/`in2`.
+- **OscA / OscB**: signal shown on Channel 1 / Channel 2 (any of 24 internal signals:
+  in1, in2, error, ctrl_A, ctrl_B, Ramp A/B, PID inputs/outputs, `sin_ref`, `cos_ref`, `x_ref`, `y_ref`, the binary
+  external reference *ext. ref (bin)*, Xo, Yo, *PLL error* (phase error of the ADPLL), *PLL locked*, signal_i, out1,
+  out2; [values](FPGA.md#oscilloscope-channels-osca_sw-oscb_sw)). The fast inputs are seen with `in1`/`in2`.
 - **Ext Trig**: event used when the scope trigger *Source* is *External*: None, Pin (DIO0_P), Scan floor,
-  Scan ceil, harmonic mod. (start of each modulation period), Out of lock, Jump trigger, Lock control trig
+  Scan ceil, ref. period (start of each period of the reference, at the fundamental), Out of lock, Jump trigger, Lock control trig
   (the lock event; used by Capture Lock). *Square mod.* is not implemented (always 0 in the FPGA) and is not in the
   menu since v2.3.25.
   Since v2.3.24, picking an Ext Trig other than the current one and not *None* also sets the *Trigger* panel to
@@ -99,23 +104,75 @@ the last value comes back (up to v2.3.15 an emptied field sent 0).
 
 ![Outputs and Streaming panels](.Usage/panel_outputs_streaming.jpg)
 
-- **Out1 / Out2**: signal sent to each fast output (±1 V): 0, in1, in2, in1−in2, error, cos_1f, cos_2f,
-  cos_3f, cos_ref, sin_ref, PID A out, PID B out, ctrl_A, ctrl_B, aux_A, aux_B. For a lock, Out1 = ctrl_A
-  (ramp + PID A) is the usual choice.
+- **Out1 / Out2**: signal sent to each fast output (±1 V): 0, in1, in2, in1−in2, error, x_ref, y_ref,
+  ext. ref (bin), cos_ref, sin_ref, PID A out, PID B out, ctrl_A, ctrl_B, aux_A, aux_B. For a lock, Out1 = ctrl_A
+  (ramp + PID A) is the usual choice. The modulation (*A Out1* / *A Out2*, [Lock-in modules](#lock-in-modules)) is
+  added on top.
 - **Slow outputs**: four selectors. **They have no effect in this version** (the slow outputs are not
   driven by the FPGA, see [App.md](App.md#inputs-and-outputs)).
 
 ### Lock-in modules
 
-![Lock-in modules panel](.Usage/panel_lockin_modules.jpg)
+From top to bottom: *Lock-in input*, the collapsible **Lock-in reference** (open it with its title), **Demodulation
+(X & Y)** and **Auxiliar**.
 
-- **Lock-in input**: signal to demodulate (in1, in2, in1−in2, cos_ref, sin_ref, cos_1f, aux_A, Ramp A).
-- **Harmonic oscillator**: *Period* (`gen_mod_hp`, shows τ and f below: 0 → 49.603 kHz) and *Phase* of the
-  F1/F2/F3 references (0..2519 = 0..360°).
-- **Demodulation**: tabs *X & Y*, *F1*, *F2*, *F3*, each with its low-pass filter (*cut* = τ | f, *order*
-  OFF/1/2) and *Amplification* (×2ⁿ).
+- **Lock-in input**: signal to demodulate (in1, in2, in1−in2, cos_ref, sin_ref, x_ref, aux_A, Ramp A).
+- **Lock-in reference**: frequency, source, harmonic and phase of the references ([below](#lock-in-reference)).
+- **Demodulation (X & Y)**: low-pass filter (*cut* = τ | f, *order* OFF/1/2) and *Amplification* (×2ⁿ) of X and Y.
+  There are no F1 / F2 / F3 tabs in this App: to demodulate a harmonic set *Harmonic*.
 - **Auxiliar**: *Aux A*, *Aux B* constants, and **Modulation Amplitude** *A Out1* / *A Out2*: amplitude of
-  the reference added to OUT1 (`cos_ref`) / OUT2 (`sin_ref`); −1 = off, 0..8191 (≈ value/16384 V).
+  the reference `cos_ref` added to OUT1 / OUT2 (**both `cos_ref`** since 2.1.0; OUT2 got `sin_ref` up to 2.0.3);
+  −1 = off, 0..8191 (≈ value/16384 V). Always at the fundamental frequency.
+
+#### Lock-in reference
+
+![Lock-in reference panel (2.1.0-rc1): Frequency 20 kHz, internal reference, Harmonic 1](.Usage/panel_lockin_reference_harmonic.png)
+
+| Field | What it does | Register |
+|---|---|---|
+| **Frequency** | Frequency of the reference (of `cos_ref` on the outputs and of the internal oscillator). In Hz or with a unit: `49.6 kHz`, `1 MHz`, `100 mHz`, `2k`, `1e6`; 0 … 62.5 MHz. Enter / leaving the field applies it. Below: the real frequency of the 32-bit word (`f real`, steps of 0.0291 Hz), the tuning word `ftw` and the period T. **Mouse wheel** (2.0.2): ±1 Hz per step, SHIFT ×10, CTRL ×100, SHIFT+CTRL ×1000, sent at once; the steps add to the nominal value of the previous step, so the rounding to the ftw does not accumulate (+1 Hz ×3 from 49603.1716 Hz gives 49606.1716 Hz) | `lia_ftw` |
+| **Reference** | *internal (DDS)*, *external: DIO0_P (trigger pin)*, *external: IN1*, *external: IN2*. Below: the state of the ADPLL ([below](#external-reference)) | `ref_sw` |
+| **Harmonic** (2.1.0) | Multiplier of the demodulation frequency: X and Y demodulate at *Harmonic* × f. Integer 1 … 32 (default 1 = the fundamental). Enter / leaving the field applies it; a value that is not valid (not an integer, 0, negative, > 32, empty) is rejected, the field shows the current value again and, while typing, "(not valid: integer 1 .. 32)" appears below. **Mouse wheel**: ±1 (SHIFT ±10, CTRL ±100), without wrap: a step that leaves 1 … 32 does nothing. Below: "N = *Harmonic* − 1 \| demod. f = *Harmonic* × f = …" (with an external reference locked, f of the ADPLL, marked "(ADPLL)"). The output reference (*A Out1/2*) and the Ext Trig *ref. period* stay on the fundamental | `lia_harm` = *Harmonic* − 1 |
+| **Demod. phase** | Phase of `x_ref` / `y_ref`, on the harmonic: counts (16384 = 360°) or with a unit (`90 deg`); the degrees are shown below. **Mouse wheel** (2.0.2): ±1 count (SHIFT ×10, CTRL ×100, both ×1000), wrapping around 0 / 16383. Does not move the output reference | `lia_phase` |
+| **Ref. hysteresis** | Hysteresis of the comparator of an IN1 / IN2 reference, in ADC counts (mV below) | `ref_hyst` |
+| **ADPLL settings** (collapsible) | *kp_sh*, *ki_sh*, *Phase offset* (degrees below), *Latency comp.* (clk below), *Lock threshold*, *Blanking*, and the **Reset ADPLL** button | `pll_*` ([FPGA.md](FPGA.md#lock-in-reference-lock_inpid_plus)) |
+
+With *Harmonic* = 1 and *Demod. phase* 0, `x_ref` is exactly `cos_ref`. With *Harmonic* N+1 it oscillates N+1 times
+faster, in phase with `cos_ref` at the start of each period of the reference:
+
+![Frequency 20 kHz, Harmonic 3: cos_ref (Channel 1) and x_ref (Channel 2, 60 kHz) (2.1.0-rc1)](.Usage/scope_cos_ref_x_ref_harmonic3.png)
+
+#### External reference
+
+With *Reference* = DIO0_P, IN1 or IN2 the ADPLL locks to the rising edges of that signal (IN1 / IN2: the signal
+crosses 0 going up, with the hysteresis). The text below *Reference* shows:
+
+- the state: **LOCKED** (green), **NO REF** (red: no edges), or MEAS / DIV / ALIGN / TRACK (orange) while it acquires;
+- `f_meas` (measured frequency) and `err` (phase error of the last edge); dimmed and marked "(holdover)" when they are
+  old values (NO REF or not in TRACK);
+- the re-acquisitions (`re-acq n`, up to 7) and **oscillators**: "internal DDS until lock" or "**external ref**".
+
+Until the ADPLL locks for the first time after choosing the source, everything (outputs and X / Y) keeps running on the
+internal DDS at *Frequency*. After that lock, **the modulation on out1 / out2 and the local oscillators follow the
+external reference** (with *Phase offset* at its rising edge, not moved by *Demod. phase*); without the reference
+they keep the last frequency (holdover). Choosing another source starts again from the internal DDS. The option
+*Output follows external reference* of 2.0.x was removed in 2.1.0: the output always follows after the lock. Configs
+saved with it (`lock_ref_out_ext`) load without errors, the key is ignored.
+
+With *Harmonic* > 1 the phase of the harmonic at the edge of the reference is also *Phase offset* (2.1.0-rc2): a signal
+in phase with the reference (e.g. sin((N+1)·θ) for a reference sin(θ)) gives the same demodulated phase with any
+*Harmonic*.
+
+A red warning **"external reference not locking: it may depend on own output (use the internal reference or a
+reference independent of out1 / out2)"** appears when the oscillators already follow the ADPLL and it is not locked,
+or when the re-acquisitions saturate (7). The usual cause is a reference that comes back from the App's own output
+(e.g. IN1 measures the system driven by OUT1): after the first lock the output follows the ADPLL, which then
+follows itself and drifts. Use the internal reference, or an external reference independent of out1 / out2. Since
+2.1.0-rc2 the warning wraps inside the panel.
+
+*Latency comp.* is 184 (11.5 clk) since 2.1.0: it compensates the latencies so that `x_ref` is in phase with IN1 / IN2
+at the multipliers. Configs saved with 2.0.x keep their value (152 = 9.5 clk): with them X lags 2 clk (8 ns each;
+−0.58° at 100 kHz, × *Harmonic*); set 184 by hand. With DIO0_P 1 clk stays uncompensated (−0.14° at 50 kHz).
 
 ### Ramp Controller
 
@@ -135,7 +192,7 @@ the way down. The noise of in1 is that of the configuration, which disables the 
 
 ![PIDs modules panel](.Usage/panel_pids_error_selector.jpg)
 
-- **Error signal selector**: *Error signal* (0, Xo, Yo, F1o, F2o, F3o, in1, in1−in2) and its *offset*.
+- **Error signal selector**: *Error signal* (0, Xo, Yo, in1, in1−in2) and its *offset*.
 - **PID A / PID B**: *input* (error by default), *reset integral*, *freeze out*, *freeze integral*, and
   the gains *kp*, *ki*, *kd* with the effective value written below (kp as a factor, ki and kd as τ and f).
 - **More Options** shows the set point *sp*, the scale selectors of kp (/1../4096), ki (8 ns..9 s) and kd
@@ -210,14 +267,14 @@ See the Outputs screenshot above.
 
 ### Right panels and displays
 
-![Harmonic Lock-in display and Monitor, with the loop closed](.Usage/panel_harmonic_lockin_display_locked.jpg)
+![Lock-in display and Monitor, with the loop closed (base App v2.3.24: the display is called "Harmonic Lock-in" and also shows F1..F3)](.Usage/panel_harmonic_lockin_display_locked.jpg)
 
 - **Trigger**: *Source* (Channel 1, Channel 2, External), *Mode* (Auto, Normal, Single), *Edge*, *Level* (in V, or in
   ADC counts in Raw Mode, −8192 … 8191, since v2.3.29), and the *Single* button. External uses the *Ext Trig* of the Oscilloscope panel.
   **Auto** (since v2.3.26) waits for the trigger as *Normal* does (the *Level* of the source channel, or the
   *Ext Trig* with Source = External) and forces an acquisition only when no trigger comes within a time limit:
   the largest of 0.25 s, 1.1 × the window + 50 ms and, when the period of the Ext Trig is known (Scan floor /
-  Scan ceil with the scan running, harmonic mod.), 1.1 × that period + 50 ms; at most 80 s. So with Ext Trig = Scan
+  Scan ceil with the scan running, ref. period), 1.1 × that period + 50 ms; at most 80 s. So with Ext Trig = Scan
   floor, t = 0 is the scan floor in Auto too (a 30 s scan in a 0…29.4 s window waits up to 33 s and every scan is
   acquired from its floor), and without a trigger (scan stopped or locked with the ramp off, Ext Trig None, a level
   the signal never crosses) the traces keep coming: every 0.25 s plus the acquisition for short windows. As before,
@@ -226,7 +283,7 @@ See the Outputs screenshot above.
 - **Range**: buttons for the X and Y scales and offsets.
 - **Measure**: min, max, amplitude, average, frequency and period of each channel.
 - **Gain settings**: probe attenuation (1x/10x) and LV/HV jumper setting of each input (scale of the display).
-- **Harmonic Lock-in** (below the plot): X, Y, R, φ, F1, F2, F3 in volts.
+- **Lock-in** (below the plot): X, Y, R, φ in volts (demodulated at *Harmonic* × f).
 - **Monitor**: mean and standard deviation of the error over ~1 s, in counts.
 
 In the screenshot the loop is closed (LOCKED, Mode Auto), so X, Y, R, φ and the Monitor are steady (error std
@@ -237,7 +294,7 @@ In the screenshot the loop is closed (LOCKED, Mode Auto), so X, Y, R, φ and the
 With windows of 1.5 s or more (e.g. a 30 s ramp) the scope reads its memory while the FPGA is still writing it.
 Since v2.3.23 (CHANGELOG v2.3.23):
 
-- **Reset zoom** on a scan of period T ≥ 1.5 s (Ext Trig = Scan floor / Scan ceil / harmonic mod.) sets the window
+- **Reset zoom** on a scan of period T ≥ 1.5 s (Ext Trig = Scan floor / Scan ceil / ref. period) sets the window
   to 0 … 0.98 × T (at least 50 ms before the next trigger), so that the scope is armed again in time and every scan
   is acquired. Shorter periods keep one whole period.
 - The trace is drawn **while it is acquired**, only with valid points of the current acquisition (it starts and
@@ -290,15 +347,20 @@ used from the UI. Those conversions are:
 |---|---|
 | Ramp hig/low lim, PID sp | `V`, `mV` (converted to counts) |
 | Ramp period | `s`, `ms` (see the limitation below) |
-| Period of the harmonic oscillator | `s`, `ms`, `us` |
-| Phase | `deg`, `rad`, `pi` |
+| Phase (generic conversion of the base App) | `deg`, `rad`, `pi` |
+
+The fields of the *Lock-in reference* are text fields and accept units: *Frequency* (`Hz`, `kHz`, `k`, `MHz`, `M`,
+`mHz`, exponents: `parseLiaFreq()`) and *Demod. phase* (counts, or `deg` / `°`: `parseLiaPhase()`); *Harmonic* only
+an integer 1 … 32 (`parseLiaHarm()`), see [Lock-in reference](#lock-in-reference).
 
 ## Procedures
 
 These procedures follow `test_files/lock_test.md`, the procedure used to test every version on the board.
-The example numbers are those of the test configurations `test_files/lock_in+pid_plus__scan_mode.json`
-and `__lock_mode.json`: a system with a resonance (a peak) whose control input is OUT1 and whose response is
-measured on IN1.
+The example numbers are those of the test configuration `test_files/lock_in+pid_plus__lock_mode.json` (the same
+lock-in, ramp and PID values as `lock_in+pid_harmonic__lock_mode.json`, with the reference of this App: internal,
+`lia_ftw` = 26·65536 + 416 = 1704352 → 49603.1716 Hz, *Harmonic* 1, `pll_lat_comp` 184) and of
+`lock_in+pid_harmonic__scan_mode.json`: a system with a resonance (a peak) whose control input is OUT1 and whose
+response is measured on IN1.
 
 ### 1. Scan and see the response of the system
 
@@ -318,10 +380,14 @@ The lock-in, with a small modulation added to the control signal, gives a signal
 derivative of the response with respect to the scan: it crosses zero at the maximum of the peak, which is
 the error signal for the PID.
 
-1. **Lock-in modules**: Lock-in input = `in1`; Period = 0 (49.6 kHz); *A Out1* = 100 (modulation of ≈ 6 mV
+1. **Lock-in modules**: Lock-in input = `in1`; *Lock-in reference*: Frequency 49603.1716 Hz (`49.6 kHz` gives
+   49599.9993 Hz, also fine), Reference internal, Harmonic 1, Demod. phase 0; *A Out1* = 100 (modulation of ≈ 6 mV
    added to OUT1); X & Y filter 262 µs | 607 Hz, order 2; Amplification ×32.
-2. Look at `Xo` and `Yo` (OscA/OscB) during the scan: change the *Phase* of the references or choose the
-   component (X or Y) that gives a clean dispersive curve with a zero crossing at the peak.
+2. Look at `Xo` and `Yo` (OscA/OscB) during the scan: change *Demod. phase* (the wheel is handy) or choose the
+   component (X or Y) that gives a clean dispersive curve with a zero crossing at the peak. With *Harmonic* 2 the
+   lock-in gives the curvature of the peak instead (extreme at the top, no zero crossing there; seen on the board in
+   2.1.0-rc1): useful to look at,
+   not as the error of this procedure.
 3. **PIDs modules**: Error signal = that component (`Yo` in the test configuration), offset 0.
 4. OscA = `ctrl_A`, OscB = `error` (preset `ctrl|err`):
 

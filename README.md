@@ -16,21 +16,34 @@ What changes with respect to `lock_in+pid_harmonic`:
   phase `lia_phase` (new).
 - **Demodulation on a harmonic (2.1.0).** *Harmonic* (1 … 32, register `lia_harm` = Harmonic − 1): `x_ref` / `y_ref`
   run at Harmonic × the reference frequency (the 32-bit phase is multiplied, then truncated), so X / Y demodulate the
-  component of the input at 2f, 3f… With Harmonic = 1, `x_ref` = `cos_ref` exactly (lia_phase 0).
+  component of the input at 2f, 3f… With Harmonic = 1, `x_ref` = `cos_ref` exactly (lia_phase 0). The output
+  reference (Modulation) stays on the fundamental. With an external reference the harmonic keeps the phase at the
+  edge of the reference (*Phase offset*) for any Harmonic.
 - **External reference.** *Reference*: internal (the DDS), the DIO0_P pin (external trigger), IN1 or IN2 (comparator
   with hysteresis). With an external one the ADPLL of `pruebas/DDS` (`adpll*.v`) locks to its rising edges and
   generates `x_ref` / `y_ref`; the page shows its state (LOCKED / NO REF / MEAS…, measured frequency, phase error).
   The output reference (Modulation on out1 / out2) follows the external reference too (always since 2.1.0; the 2.0.x
   *Output* option was removed): cos on out1 and out2, with a
   fixed phase to it (not moved by the demodulation phase), once the ADPLL has locked (until then everything stays on the
-  internal DDS: no DC step on the outputs); without the reference it keeps the holdover frequency.
+  internal DDS: no DC step on the outputs); without the reference it keeps the holdover frequency. Do not use a
+  reference that comes back from the App's own output: the page shows a red warning when the ADPLL does not stay
+  locked.
 - **Removed:** the harmonic demodulations F1, F2, F3 (`cos_1f/2f/3f`, their filters and gains); X / Y can be set on a
   harmonic instead (*Harmonic*).
+- **Web page:** mouse wheel over *Frequency* (±1 Hz, SHIFT ×10, CTRL ×100, both ×1000), *Demod. phase* (wraps at
+  360°) and *Harmonic* (1 … 32), as over the other number fields.
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
-  streaming, remote control (the addresses of the registers that remain are the same).
+  streaming, remote control (the addresses of the registers that remain are the same; `control_finn.py` adds
+  `set_freq_hz()`, `set_reference()`, `get_pll()`, `set_harmonic()`).
 
-Registers, design decisions and tests: [CHANGELOG](CHANGELOG.md) (v2.0.0, v0.9.x) and [doc/FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus).
-The rest of this README is the one of `lock_in+pid_harmonic` (the App this one comes from).
+![Lock-in reference panel of lock_in+pid_plus 2.1.0 (Frequency 20 kHz, internal reference, Harmonic 1)](.README/lockin_reference_panel_v2.1.0.png)
+
+Documentation of this App: [doc/](doc/README.md) — the reference in [App.md](doc/App.md#lock-in-reference),
+[Usage.md](doc/Usage.md#lock-in-reference), [FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus) and
+[Remote.md](doc/Remote.md#lock-in-reference-frequency-harmonic-external-reference). Design decisions and tests:
+[CHANGELOG](CHANGELOG.md) (v2.1.0, v2.0.x, v0.9.x). Installation: [below](#installation) (`upload_app.sh`).
+The rest of this README is the one of `lock_in+pid_harmonic` (the App this one comes from); its "Current version"
+2.3.30 is the one of the base App.
 
 ---
 
@@ -183,13 +196,15 @@ by copying the `lock_in+pid_plus` folder (that comes with this tar/zip file) to 
 `/opt/redpitaya/www/apps` folder (inside the RP).
 
 The packages are built in `archive/` (`lock_in+pid_plus-<version>-<build>-devbuild.{zip,tar.gz}`).
-UnZip / UnTar the package and execute from terminal:
+UnZip / UnTar the package **on your computer** and execute from a terminal, in the extracted folder:
 
 ```bash
-./upload_app.sh rp-XXXXXX.local
+./upload_app.sh [-w] [-p port_number] rp-XXXXXX.local
 ```
 
-Replace `rp-XXXXXX.local` by your RP localname or IP address. Also, you can use your own SSH client and
+Replace `rp-XXXXXX.local` by your RP localname or IP address. The script uploads your SSH key to the board (it asks
+the root password once), makes the file system writable and copies the App; `-w` uploads only the web interface
+(`index.html`, css, js), `-p` sets the SSH port. Also, you can use your own SSH client and
 upload the `lock_in+pid_plus` folder to the RedPitaya folder `/opt/redpitaya/www/apps` (file system in
 read-write mode, `fpga.sh` executable). Then open `http://rp-XXXXXX.local/lock_in+pid_plus/`.
 
