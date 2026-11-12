@@ -174,7 +174,7 @@ ADPLL (`loc_ext`, bit 8 of `pll_status`): until then everything runs on the inte
 reference followed only with `ref_out_ext` = 1; removed in 2.1.0, the output and `x_ref` / `y_ref` always follow the same
 phase, 0x1D0 is a hole.) Since 2.1.0 Modulation adds `cos_ref` to out1 **and** out2, and `x_ref` / `y_ref` run at
 (`lia_harm`+1) times the frequency of `cos_ref`: x_ref = cos((N+1)·φ + lia_phase), the multiplication done on the 32-bit
-phase (acc of the NCO / ADPLL) and then truncated to 14 bits. Latency phase → references 6 clk (4 up to 2.0.3, the same for
+phase (acc of the NCO / ADPLL) and then truncated to 14 bits. With the ADPLL (2.1.0-rc2) the harmonic is (N+1)·acc − N·{pll_phase_off, 16'h0}: at the edge of the reference it has the phase `pll_phase_off` for any N (x_ref follows sin((N+1)θ) for a reference sin(θ) with −90°); `pll_lat_comp` is not compensated (a delay, its phase scales with N+1). Latency phase → references 6 clk (4 up to 2.0.3, the same for
 cos/sin and x/y: with N = 0, x_ref = cos_ref), so `pll_lat_comp` default 184 (11.5 clk, was 152).
 
 | Offset | Name | Bits | R/W | Reset | Description |

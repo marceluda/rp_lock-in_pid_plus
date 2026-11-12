@@ -1,6 +1,32 @@
 # lock_in+pid_plus
 
-## v2.1.0 (2026-11-12, rc1)
+## v2.1.0 (2026-11-12, rc2)
+
+### rc2 (2026-11-12): pll_phase_off compensated on the harmonic (user decision)
+- With the ADPLL (`loc_ext`) the phase of the harmonic is `(N+1)·acc − N·PO` (PO = `{pll_phase_off, 16'h0}`, mod 2^32;
+  `lia_ref.v`). `adpll.v` keeps `acc = off_eff = PO + ftw·lat_comp` at the detected edge, i.e. the references have phase PO
+  at the rising edge of the reference (latencies compensated). Without the term the harmonic had (N+1)·PO there (−90° →
+  −(N+1)·90°); with it, PO for any N: with −90° and a reference sin(θ), x_ref follows sin((N+1)θ) as with N = 0 it follows
+  sin(θ). `pll_lat_comp` is not compensated (a delay in time: its phase scales with N+1, as the one of the signal).
+  Internal reference: no correction. N = 0: correction 0 (x_ref == cos_ref exactly).
+- Pipeline: `ncorr = −N·PO` from registers only (harm × pll_phase_off, 16 bits, then negated and shifted: 2 registers, not in
+  the phase path). It is added in the first stage of the multiplier: `pp45 = (m5 ? acc<<5 : m4 ? acc<<4 : 0) + (loc_ext ?
+  ncorr : 0)` (m4 and m5 are never both 1, so that stage is still one 32-bit adder). Phase latency unchanged (2 clk).
+- Observation (sim, not changed): the DIO0_P reference has 1 clk more latency to `ref_bin` than IN1/IN2 (2-FF synchronizer
+  + `pin_d` + `ref_bin` = 4 registers; IN1/IN2 3), so with the pin `pll_lat_comp` 184 leaves −1 clk (−0.16° at 50 kHz, ×(N+1)
+  on the harmonic); 200 would compensate it. The 7c test uses IN2 as the reference.
+- Page: the red warning "external reference not locking…" (`.lia-warn`, a Bootstrap `.label`, `white-space: nowrap`) was cut at
+  the border of the panel (testAgent, rc1): now `display: inline-block; max-width: 100%; white-space: normal`, centered.
+- `lia_ref_sim` PASS: model of the harmonic phase updated with −N·PO (7b, every clock); new 7c: reference IN2 (sine 50 kHz),
+  in1 = sine at (N+1)·f in phase with it (sin((N+1)θ)), pll_phase_off −16384 / 0 / +5000, N = 0, 1, 2, 31: the model holds on
+  every clock and the demodulated phase atan2(Y, X) is the one of N = 0 within 0.01° (−0.02 / −0.01°, 89.98 / 89.99°,
+  117.45 / 117.46°), R = A·4095/2. Without the compensation it would differ by N·pll_phase_off. node sims as rc1.
+- FPGA: new logic without negative slack (worst to the harmonic stages +0.679 ns, reset of the DSP of N·phase_off; data
+  +1.628 `loc_ext` → `pp45`; from them +2.564; in `lia_ref` +0.678; to it +0.268, reset); inherited WNS −0.816 ns
+  (544 endpoints, none in `lia_ref`). LUT 71.9 %, DSP 35/80 (+1: N·phase_off). Package 2.1.0-11-devbuild.
+- Page: tooltips of Phase offset and Harmonic. `pll_lat_comp` 184 kept; saved configs with 152 are not migrated (user).
+
+### rc1
 
 - **out2 modulation = cos_ref** (`lock.v`): `out_cos2 = mod_out2 * cos_ref` (it was `sin_ref`): Modulation adds the same
   reference to out1 and out2. Page: titles of Frequency / A Out1 / A Out2 updated.

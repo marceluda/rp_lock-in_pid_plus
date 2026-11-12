@@ -26,6 +26,9 @@
 //     acc[31:18] delayed 2 (N = 0, 1, 2, 31; internal and ADPLL); period of x_ref = 2520/(N+1); x_ref == cos_ref,
 //     y_ref == sin_ref with N = 0; demodulation of a sine at 2f / 3f on in1: R = A*4095/2 with N = 1 / 2, ~0 with
 //     another N; Ext Trig ref. period stays on the fundamental (2520 clk) with N = 2.
+//  v2.1.0-rc2: 7b with the -N*pll_phase_off term in the model; 7c. reference IN2 (sine) 50 kHz, in1 = sine at (N+1)*f in
+//     phase with the reference (sin((N+1)theta)), pll_phase_off -16384 / 0 / +5000, N = 0, 1, 2, 31: model on every
+//     clock, and the demodulated phase atan2(Y, X) with N equal to the one with N = 0 (same pll_phase_off).
 //  v2.0.0: 4b. with the external reference IN1 the output reference follows the ADPLL: cos_ref has the period of
 //     IN1, cos_ref = x_ref with lia_phase 0, out1 = cos_ref (mod_out1 8191), and its phase to IN1 does not move
 //     with lia_phase (only x_ref/y_ref move); sin_ref = cos_ref - 90 deg.
@@ -108,6 +111,8 @@ module lia_ref_tb;
     // ---- stimulus of in1 (sine) and of the pin (square) --------------------------------------------
     real    f_in1 = 0.0, a_in1 = 4000.0, t_ns = 0.0;
     real    f_pin = 0.0;
+    real    f_in2 = 0.0;   // v2.1.0-rc2: reference on IN2 (7c)
+    always @(posedge clk) in2 <= (f_in2 > 0.0) ? $rtoi(a_in1 * $sin(2.0 * 3.14159265358979 * f_in2 * $realtime * 1e-9)) : 14'sd0;
     always @(posedge clk) begin
         t_ns = $realtime;
         if (f_in1 > 0.0) in1 <= $rtoi(a_in1 * $sin(2.0 * 3.14159265358979 * f_in1 * t_ns * 1e-9) + (a_in1 > 0 ? 0.0 : 0.0));
@@ -160,9 +165,13 @@ module lia_ref_tb;
 
     // ---- v2.1.0: model of the phases (harmonic), every clock while hmon ------------------------------
     reg  [32-1:0] acc_d1 = 0, acc_d2 = 0;
+    reg           lx_d1 = 0, lx_d2 = 0;
     reg  [ 6-1:0] m_tb = 1;
-    always @(posedge clk) begin acc_d1 <= dut.i_lia_ref.loc_acc; acc_d2 <= acc_d1; end
-    wire [32-1:0] prod_tb = acc_d2 * m_tb;
+    always @(posedge clk) begin acc_d1 <= dut.i_lia_ref.loc_acc; acc_d2 <= acc_d1;
+                                lx_d1 <= dut.i_lia_ref.loc_ext; lx_d2 <= lx_d1; end
+    // v2.1.0-rc2: with the ADPLL (loc_ext) the harmonic is (N+1)*acc - N*{pll_phase_off, 16'h0}
+    wire [32-1:0] po_tb   = {dut.pll_phase_off, 16'h0000};
+    wire [32-1:0] prod_tb = acc_d2 * m_tb - (lx_d2 ? (m_tb - 1) * po_tb : 32'd0);
     integer hbad, fbad_n, hn, xcross, xfirst, xlast;
     reg     hmon = 1'b0;
     reg signed [14-1:0] x_q = 0;
@@ -187,7 +196,8 @@ module lia_ref_tb;
     function real xper;  input dummy; xper = (xcross > 1) ? 1.0*(xlast - xfirst)/(xcross - 1) : 0.0; endfunction
 
     reg [32-1:0] d, st, ftw;
-    integer kh, hN, R2;
+    integer kh, hN, R2, kp, po_v;
+    real    ph0;
     real fh, Rr;
     integer X, Y;
     real ph, fexp, fm, d0, d1;
@@ -411,6 +421,36 @@ module lia_ref_tb;
         end
         m_tb = 1; wr(20'h001D4, 32'd0);
         f_in1 = 0.0; wr(20'h00194, 32'd0);
+
+        $display("== 7c. phase of the harmonic to the external reference (pll_phase_off compensation, v2.1.0-rc2)");
+        f_in2 = 50000.0; f_in1 = 0.0;
+        wr(20'h0004C, 32'd0);                       // signal_sw = in1
+        wr(20'h001D4, 32'd0); m_tb = 1;
+        wr(20'h00194, 32'd3); waitclk(300000);      // ref_sw = IN2 (same latency as IN1, calibrated by lat_comp), lock
+        for (kp = 0; kp < 3; kp = kp + 1) begin
+            po_v = (kp == 0) ? -16384 : ((kp == 1) ? 0 : 5000);
+            wr(20'h001A8, po_v); waitclk(300000);   // new phase_off: the loop moves the NCO phase (P/I) and locks again (64 edges)
+            ph0 = 0.0;
+            for (kh = 0; kh < 4; kh = kh + 1) begin
+                hN = (kh == 3) ? 31 : kh;
+                m_tb = hN + 1; wr(20'h001D4, hN);
+                f_in1 = (hN + 1) * f_in2;
+                waitclk(20);
+                hmon_run(5000);
+                waitclk(200000);
+                rd(20'h001B8, st);
+                rd(20'h000EC, d); X = s28(d); rd(20'h000F0, d); Y = s28(d);
+                ph = $atan2(1.0*Y, 1.0*X) * 180.0 / 3.14159265358979;
+                if (hN == 0) ph0 = ph;
+                $display("  phase_off %0d, N = %0d: status %0d, model mismatches %0d/%0d, X = %0d Y = %0d R = %0.0f, phase %0.2f deg (N = 0: %0.2f)",
+                         po_v, hN, st, hbad, hn, X, Y, $sqrt(1.0*X*X + 1.0*Y*Y), ph, ph0);
+                check("locked, harmonic phase = (N+1)*acc - N*phase_off on every clock", st == 397 && hbad == 0 && fbad_n == 0);
+                check("R = A*4095/2 +- 3 %", $sqrt(1.0*X*X + 1.0*Y*Y) > 0.97*8190000 && $sqrt(1.0*X*X + 1.0*Y*Y) < 1.03*8190000);
+                check("demodulated phase = the one of N = 0 (+- 2 deg)", (ph - ph0) < 2.0 && (ph - ph0) > -2.0);
+            end
+        end
+        wr(20'h001A8, 32'hFFFF_C000); m_tb = 1; wr(20'h001D4, 32'd0);
+        f_in1 = 0.0; f_in2 = 0.0; wr(20'h00194, 32'd0);
 
         if (errors == 0) $display("TB RESULT: PASS");
         else             $display("TB RESULT: FAIL (%0d errors)", errors);

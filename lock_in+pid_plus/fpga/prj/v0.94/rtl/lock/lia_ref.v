@@ -20,8 +20,10 @@
 //      acquisition (ALIGN) its phase jumps once to the new reference.
 //      v2.1.0: the option out_follow (register ref_out_ext, 0x1D0, 2.0.0-rc3) was removed: the output and the
 //      local oscillators always follow the same phase (as out_follow = 1). 0x1D0 is a reserved hole now.
-//  (b) Local oscillator in phase:   x_ref = cos((N+1)*phi + lia_phase)   -> demodulation of X
-//  (c) Local oscillator quadrature: y_ref = sin((N+1)*phi + lia_phase)   -> demodulation of Y
+//  (b) Local oscillator in phase:   x_ref = cos((N+1)*phi - N*po + lia_phase)   -> demodulation of X
+//  (c) Local oscillator quadrature: y_ref = sin((N+1)*phi - N*po + lia_phase)   -> demodulation of Y
+//      po = pll_phase_off with the ADPLL (loc_ext = 1, v2.1.0-rc2: the harmonic has the same phase as the
+//      fundamental at the edge of the reference, for any N), 0 with the internal reference.
 //      (v2.1.0) N = harm (0..31): x_ref/y_ref oscillate at (N+1) times the frequency of cos_ref/sin_ref.
 //      lia_phase is the phase of the demodulation on the harmonic (added after the multiplication).
 //      With N = 0 and lia_phase = 0, x_ref = cos_ref and y_ref = sin_ref (same samples), with any reference.
@@ -50,8 +52,8 @@
 //  3 (ref_bin) + 1 (ref_r of the ADPLL) + 0.5 (quantization) + 2 (multiplication, v2.1.0) + 4 (DDS_mem) + 1
 //  (register of the references before the multipliers of lock.v) leaves x_ref at the multipliers in phase
 //  with IN1 when pll_phase_off = -16384 (-90 deg: x_ref = cos crosses zero going up at the rising edge, so
-//  x_ref follows a sine on IN1). With N > 0 the phase of x_ref to the reference is (N+1) times that of the
-//  fundamental (pll_phase_off -90 deg -> -(N+1)*90 deg on the harmonic): set lia_phase for the harmonic.
+//  x_ref follows a sine on IN1). With N > 0 (v2.1.0-rc2) the -N*pll_phase_off term keeps the phase of x_ref at the
+//  edge equal to pll_phase_off: x_ref follows sin((N+1)*theta) if the reference is sin(theta).
 //////////////////////////////////////////////////////////////////////////////////
 
 module lia_ref (
@@ -186,21 +188,36 @@ module lia_ref (
     wire [32-1:0] loc_acc = loc_ext ? pll_acc : ref_acc ;
 
     // v2.1.0: harmonic of the demodulation -----------------------------------------------------------
-    // hrm_acc = (N+1) * loc_acc  (mod 2^32), 2 clocks later. Shift-and-add of the 6 bits of m = N+1 (1..32):
-    //   clk 1: three partial sums of two terms each (m[i] ? loc_acc << i : 0), 32-bit adders
+    // hrm_acc = (N+1) * loc_acc - (loc_ext ? N * PO : 0)  (mod 2^32), 2 clocks later; PO = {pll_phase_off, 16'h0}.
+    // Shift-and-add of the 6 bits of m = N+1 (1..32):
+    //   clk 1: pp01 = m0*acc + m1*(acc<<1), pp23 = m2*(acc<<2) + m3*(acc<<3),
+    //          pp45 = (m5 ? acc<<5 : m4 ? acc<<4 : 0) + (loc_ext ? ncorr : 0)   (m4 and m5 are never both 1)
     //   clk 2: sum of the three
+    // v2.1.0-rc2: compensation of pll_phase_off on the harmonic (ncorr = -N*PO). With the ADPLL locked, adpll.v makes
+    // acc = off_eff = PO + ftw*lat_comp at the detected edge, i.e. the phase of the references at the rising edge of
+    // the reference (after the latencies compensated by lat_comp) is PO. Multiplied by N+1 it would be (N+1)*PO: the
+    // -N*PO term leaves the harmonic at PO too, whatever N (pll_phase_off -90 deg: x_ref = cos crosses zero going up at
+    // the edge, so with N = 0 x_ref follows sin(theta) on the reference and with N it follows sin((N+1)*theta)).
+    // lat_comp is NOT compensated: it is a delay in time, its phase scales with N+1 as the one of the signal.
+    // With the internal reference (loc_ext = 0) no correction. N = 0: ncorr = 0 -> hrm_acc = loc_acc exactly.
+    // ncorr only depends on registers (harm, pll_phase_off): computed in its own registered pipeline (2 clk), not
+    // in the path of the phase; after a change of N or pll_phase_off it settles in 3 clocks.
     // The fundamental (cos_ref/sin_ref, ref_trig) is delayed by the same 2 clocks (fnd_d2): with N = 0,
     // hrm_acc[31:18] == fnd_d2 on every clock -> x_ref == cos_ref, y_ref == sin_ref (lia_phase = 0).
-    // m is registered (N is quasi-static): after a change of N, x_ref/y_ref take 3 clocks to settle.
     reg  [ 6-1:0] m      = 6'd1 ;
+    reg  [16-1:0] npo    = 16'd0 ;                // (N * pll_phase_off) mod 2^16
+    reg  [32-1:0] ncorr  = 32'd0 ;                // -N*PO mod 2^32 = {-npo, 16'h0}
     reg  [32-1:0] pp01   = 32'd0, pp23 = 32'd0, pp45 = 32'd0 ;
     reg  [32-1:0] hrm_acc = 32'd0 ;
     reg  [14-1:0] fnd_d1 = 14'd0, fnd_d2 = 14'd0 ;
+    wire [32-1:0] sh45   = m[5] ? {loc_acc[26:0], 5'b0} : (m[4] ? {loc_acc[27:0], 4'b0} : 32'd0) ;
     always @(posedge clk) begin
         m       <= {1'b0, harm} + 6'd1 ;
+        npo     <= harm * pll_phase_off ;          // low 16 bits (the high ones are whole cycles)
+        ncorr   <= {16'd0 - npo, 16'h0000} ;
         pp01    <= (m[0] ? loc_acc       : 32'd0) + (m[1] ? {loc_acc[30:0], 1'b0} : 32'd0) ;
         pp23    <= (m[2] ? {loc_acc[29:0], 2'b0} : 32'd0) + (m[3] ? {loc_acc[28:0], 3'b0} : 32'd0) ;
-        pp45    <= (m[4] ? {loc_acc[27:0], 4'b0} : 32'd0) + (m[5] ? {loc_acc[26:0], 5'b0} : 32'd0) ;
+        pp45    <= sh45 + (loc_ext ? ncorr : 32'd0) ;
         hrm_acc <= pp01 + pp23 + pp45 ;
         fnd_d1  <= loc_acc[31:18] ;
         fnd_d2  <= fnd_d1 ;

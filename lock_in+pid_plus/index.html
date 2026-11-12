@@ -31,6 +31,9 @@
   <link rel="stylesheet" href="css/bootstrap.css" type="text/css">
   <link rel="stylesheet" href="css/style.css"     type="text/css">
   <style>
+    /* 2.1.0-rc2: the red warning of the reference panel (.lia-warn, see liaPllText()) wraps inside the panel (a Bootstrap
+       .label is nowrap and was cut at the border) */
+    .label.lia-warn { display: inline-block; max-width: 100%; white-space: normal; text-align: center; line-height: 1.4; }
     /* v2.3.22: cursor of the scope while SHIFT (wheel: X only) or ALT (wheel: Y only) is down, see [PLOT WHEEL] */
     #plot_holder.wheel-zoom-x, #plot_holder.wheel-zoom-x * { cursor: ew-resize !important; }
     #plot_holder.wheel-zoom-y, #plot_holder.wheel-zoom-y * { cursor: ns-resize !important; }
@@ -7686,9 +7689,9 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_lia_harm_mult" class="col-xs-4 control-label" title="Harmonic of the demodulation: X / Y (local oscillators x_ref / y_ref) at this multiple of the reference frequency (1: fundamental, 2: 2f ... 32: 32f). Integer 1 .. 32 (register lia_harm = N = Harmonic - 1, 0 .. 31). Demod. phase is the phase on that harmonic. The output reference (Modulation) and the Ext Trig ref. period stay on the fundamental">Harmonic:</label>
+                          <label for="lock_lia_harm_mult" class="col-xs-4 control-label" title="Harmonic of the demodulation: X / Y (local oscillators x_ref / y_ref) at this multiple of the reference frequency (1: fundamental, 2: 2f ... 32: 32f). Integer 1 .. 32 (register lia_harm = N = Harmonic - 1, 0 .. 31). Demod. phase is the phase on that harmonic. With an external reference the harmonic keeps the phase of Phase offset at the edge of the reference (the same demodulated phase as with 1 for a signal in phase with the reference). The output reference (Modulation) and the Ext Trig ref. period stay on the fundamental">Harmonic:</label>
                           <div class="col-xs-8">
-                            <input type="text" autocomplete="off" class="form-control" value="1" id="lock_lia_harm_mult" title="Harmonic of the demodulation: X / Y (local oscillators x_ref / y_ref) at this multiple of the reference frequency (1: fundamental, 2: 2f ... 32: 32f). Integer 1 .. 32 (register lia_harm = N = Harmonic - 1, 0 .. 31). Demod. phase is the phase on that harmonic. The output reference (Modulation) and the Ext Trig ref. period stay on the fundamental">
+                            <input type="text" autocomplete="off" class="form-control" value="1" id="lock_lia_harm_mult" title="Harmonic of the demodulation: X / Y (local oscillators x_ref / y_ref) at this multiple of the reference frequency (1: fundamental, 2: 2f ... 32: 32f). Integer 1 .. 32 (register lia_harm = N = Harmonic - 1, 0 .. 31). Demod. phase is the phase on that harmonic. With an external reference the harmonic keeps the phase of Phase offset at the edge of the reference (the same demodulated phase as with 1 for a signal in phase with the reference). The output reference (Modulation) and the Ext Trig ref. period stay on the fundamental">
                           </div>
                           <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_lia_harm_text"></div>
@@ -7761,9 +7764,9 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_pll_phase_off" class="col-xs-4 control-label" title="Phase of the ADPLL NCO at the rising edge of the reference (65536 = 360 deg). -16384 (-90 deg): x_ref follows a sine on the input">Phase offset:</label>
+                          <label for="lock_pll_phase_off" class="col-xs-4 control-label" title="Phase of the ADPLL NCO at the rising edge of the reference (65536 = 360 deg). -16384 (-90 deg): x_ref follows a sine on the input. With Harmonic N+1 > 1 it is the phase of the harmonic at the edge too (compensated: x_ref follows sin((N+1)&theta;) if the reference is sin(&theta;))">Phase offset:</label>
                           <div class="col-xs-4 col-sm-8">
-                            <input type="number" autocomplete="off" class="form-control" value="-16384" id="lock_pll_phase_off" step="1" min="-32768" max="32767" title="Phase of the ADPLL NCO at the rising edge of the reference (65536 = 360 deg). -16384 (-90 deg): x_ref follows a sine on the input">
+                            <input type="number" autocomplete="off" class="form-control" value="-16384" id="lock_pll_phase_off" step="1" min="-32768" max="32767" title="Phase of the ADPLL NCO at the rising edge of the reference (65536 = 360 deg). -16384 (-90 deg): x_ref follows a sine on the input. With Harmonic N+1 > 1 it is the phase of the harmonic at the edge too (compensated: x_ref follows sin((N+1)&theta;) if the reference is sin(&theta;))">
                           </div>
                           <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_pll_phase_off_text"></div>
