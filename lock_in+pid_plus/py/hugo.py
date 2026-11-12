@@ -343,13 +343,15 @@ li.add( fpga_reg(name='pll_phase_off'      , index=106, rw=True , nbits=16,signe
 li.add( fpga_reg(name='pll_lat_comp'       , index=107, rw=True , nbits=10,signed=False) )
 li.add( fpga_reg(name='pll_lock_thr'       , index=108, rw=True , nbits=15,signed=False) )
 li.add( fpga_reg(name='pll_blank'          , index=109, rw=True , nbits= 8,signed=False) )
-li.add( fpga_reg(name='pll_status'         , index=110, rw=False, nbits= 7,signed=False) )
+li.add( fpga_reg(name='pll_status'         , index=110, rw=False, nbits= 9,signed=False) )
 li.add( fpga_reg(name='pll_ftw'            , index=111, rw=False, nbits=32,signed=False) )
 li.add( fpga_reg(name='pll_err'            , index=112, rw=False, nbits=16,signed=True ) )
 li.add( fpga_reg(name='pll_period'         , index=113, rw=False, nbits=24,signed=False) )
 li.add( fpga_reg(name='x_ref'              , index=114, rw=False, nbits=14,signed=True ) )
 li.add( fpga_reg(name='y_ref'              , index=115, rw=False, nbits=14,signed=True ) )
+li.add( fpga_reg(name='lia_harm'           , index=117, rw=True , nbits= 5,signed=False) )
 # [REGSET DOCK END]
+
 
 
 

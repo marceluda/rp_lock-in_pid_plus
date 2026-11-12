@@ -1026,6 +1026,7 @@ class RedPitayaApp():
                 {rp}.set_signal() / set_gain()           : Lock-in input and gains
                 {rp}.set_freq() / set_freq_hz()          : Reference frequency (32-bit DDS, lia_ftw)
                 {rp}.set_phase()                         : Phase of the local oscillators x_ref / y_ref
+                {rp}.set_harmonic() / get_harmonic()     : Demodulation at mult x the reference frequency (lia_harm + 1)
                 {rp}.set_reference() / get_pll()         : Reference source (internal / DIO0_P / IN1 / IN2), ADPLL state
                 {rp}.set_modulation_amplitud()           : Modulation added to OUT1/OUT2
                 {rp}.set_lpf()                           : Configure Low Pass Filters values
@@ -1314,26 +1315,24 @@ class RedPitayaApp():
         ftw = int(round( freq * 2**32 * TICK ))
         return self.set_freq( min(2**31, max(0, ftw)) )
 
-    def set_reference(self, src='internal', out_follow=None):
+    def set_reference(self, src='internal'):
         """
         Source of the reference of the demodulation (ref_sw): 0 'internal' (the DDS), 1 'DIO0_P' (trigger pin),
         2 'IN1', 3 'IN2' (comparator with hysteresis ref_hyst). With an external one the ADPLL locks to its rising
-        edges and, after its first lock, drives x_ref / y_ref (until then they run on the internal DDS).
-            out_follow : None keeps it; True: the output reference (mod_out1 cos / mod_out2 sin) follows the external
-                         one too, after the lock (ref_out_ext = 1); False: out1/out2 always on the internal DDS (default,
-                         safe when the reference comes back from the own output)
+        edges and, after its first lock, drives the oscillators: x_ref / y_ref and the output reference
+        (mod_out1 / mod_out2, cos); until then everything runs on the internal DDS.
+        v2.1.0: the option out_follow (register ref_out_ext) was removed: the output always follows the ADPLL after
+        its lock (as out_follow = True). Do not use a reference that comes back from the own output.
         Returns the label set.
         """
-        if out_follow is not None:
-            self.lock.ref_out_ext = 1 if out_follow else 0
         val = self.lock.set('ref_sw', src)
         return reg_labels['ref_sw'].get(val, val)
 
     def get_pll(self):
         """
         State of the ADPLL: dict with locked, ref_lost, state ('MEAS','DIV','ALIGN','TRACK'), n_reacq,
-        loc_ext (x_ref / y_ref follow the ADPLL: after its first lock; before it, the internal DDS),
-        out_ext (out1 / out2 follow it too: only with ref_out_ext = 1, see set_reference()),
+        loc_ext (the oscillators, x_ref / y_ref and out1 / out2, follow the ADPLL: after its first lock; before it,
+        the internal DDS), out_ext (= loc_ext since v2.1.0, kept for compatibility),
         f (measured frequency [Hz]), period (clk), err_deg (phase error of the last edge).
         """
         r  = self.lock.get(['pll_status','pll_ftw','pll_err','pll_period'])
@@ -1341,6 +1340,27 @@ class RedPitayaApp():
         return { 'locked': bool(st & 1), 'ref_lost': bool((st >> 1) & 1),
                  'state': ['MEAS','DIV','ALIGN','TRACK'][(st >> 2) & 3], 'n_reacq': (st >> 4) & 7, 'out_ext': bool((st >> 7) & 1), 'loc_ext': bool((st >> 8) & 1),
                  'f': r['pll_ftw'] / 2**32 / TICK, 'period': r['pll_period'], 'err_deg': r['pll_err'] / 65536 * 360 }
+
+    def set_harmonic(self, mult):
+        """
+        v2.1.0: harmonic of the demodulation: x_ref / y_ref (X / Y) at mult times the frequency of the reference
+        (cos_ref / sin_ref, the modulation of out1 / out2). Register lia_harm = mult - 1.
+        Returns mult.
+
+            mult : integer from 1 (fundamental, default) to 32
+        """
+        mult = _to_int(mult)
+        if mult<1 or mult>32:
+            raise ValueError(f'mult wrong value. Values should be from 1 to 32. You tryed to set: {mult}')
+        self.lock.lia_harm = mult - 1
+        return mult
+
+    def get_harmonic(self):
+        """
+        v2.1.0: multiplier of the demodulation frequency (lia_harm + 1): X / Y at get_harmonic() * get_freq()
+        (internal reference).
+        """
+        return int(self.lock.lia_harm) + 1
 
     def set_modulation_amplitud(self,val,ch='out1'):
         """

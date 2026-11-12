@@ -16,7 +16,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lock-in+PID plus (v2.0.3)</title>
+  <title>Lock-in+PID plus (v2.1.0)</title>
   <link href="../assets/bootstrap-3.0.0/css/bootstrap.css" rel="stylesheet" type="text/css">
   <link href="../assets/style.css?6" rel="stylesheet" type="text/css">
   <script src="../assets/bootstrap-3.0.0/js/jquery.js"></script>
@@ -325,7 +325,7 @@
                        'lock_rl_signal_sw,lock_rl_signal_threshold,lock_rl_error_enable,lock_rl_signal_enable,lock_rl_reset,lock_sf_jumpA,'+
                        'lock_sf_jumpB,lock_sf_start,lock_sf_AfrzO,lock_sf_AfrzI,lock_sf_BfrzO,lock_sf_BfrzI,lock_signal_sw,lock_sg_amp0,'+
                        'lock_lpf_F0_tau,lock_lpf_F0_order,lock_error_sw,lock_error_offset,lock_mod_out1,lock_mod_out2,'+
-                       'lock_lia_ftw_hi,lock_lia_ftw_lo,lock_lia_phase,lock_ref_sw,lock_ref_out_ext,lock_ref_hyst,lock_pll_kp_sh,lock_pll_ki_sh,'+
+                       'lock_lia_ftw_hi,lock_lia_ftw_lo,lock_lia_phase,lock_lia_harm,lock_ref_sw,lock_ref_hyst,lock_pll_kp_sh,lock_pll_ki_sh,'+
                        'lock_pll_phase_off,lock_pll_lat_comp,lock_pll_lock_thr,lock_pll_blank,'+
                        'lock_ramp_step,lock_ramp_low_lim,lock_ramp_hig_lim,lock_ramp_reset,lock_ramp_enable,'+
                        'lock_ramp_direction,lock_ramp_sawtooth,lock_ramp_B_factor,lock_read_ctrl,lock_pidA_sw,lock_pidA_PSR,lock_pidA_ISR,'+
@@ -1578,7 +1578,7 @@
 
     // Switches
     var switches=['#lock_oscA_sw','#lock_oscB_sw','#lock_trig_sw','#lock_out1_sw','#lock_out2_sw','#lock_lock_trig_sw','#lock_rl_signal_sw',
-                  '#lock_signal_sw','#lock_sg_amp0','#lock_lpf_F0_tau','#lock_lpf_F0_order','#lock_ref_sw','#lock_ref_out_ext',
+                  '#lock_signal_sw','#lock_sg_amp0','#lock_lpf_F0_tau','#lock_lpf_F0_order','#lock_ref_sw',
                   '#lock_error_sw','#lock_read_ctrl','#lock_pidA_sw','#lock_pidA_PSR','#lock_pidA_ISR','#lock_pidA_DSR','#lock_pidA_SAT',
                   '#lock_pidB_sw','#lock_pidB_PSR','#lock_pidB_ISR','#lock_pidB_DSR','#lock_pidB_SAT','#lock_stream_rate','#lock_ctrl_aux_trig_type'];
     for(ii in switches)
@@ -1862,6 +1862,14 @@
         .on('keydown', function(e) { if(isEscapeKey(e)) { liaFreqShow(true); $(this).blur(); } })
         // 2.0.2: mouse wheel: +/- 1 Hz, SHIFT x10, CTRL x100, both x1000 (as ScrollIncrement() for the other fields)
         .mousewheel(function(event, delta) { liaFreqWheel(this, event, delta); return false; });
+    // 2.1.0: harmonic of the demodulation: the field is N+1 (1..32), the parameter lock_lia_harm is N (see [LIA REF])
+    $('#lock_lia_harm_mult')
+        .on('focus paste', function() { $(this).parent().addClass('input-group'); user_editing = true; })
+        .on('blur', function(event) { liaHarmApply(this); editRefocusCheck(event); user_editing = false; })
+        .on('input', function() { user_editing = true; lia_ref_update(); })
+        .on('keypress', function(e) { if(e.keyCode == 13) { e.preventDefault(); $(this).blur(); } })
+        .on('keydown', function(e) { if(isEscapeKey(e)) { liaHarmShow(true); $(this).blur(); } })
+        .mousewheel(function(event, delta) { liaHarmWheel(this, event, delta); return false; });
     $('#lock_pll_reset_btn').on('click', function() { liaPllReset(); });
 
     $('#btn_set_trig').prop('disabled', false);
@@ -2370,6 +2378,63 @@
     liaFreqApply(that);   // f -> ftw (0.0291 Hz steps), field and texts updated, sent if it changed
   }
 
+  // 2.1.0: harmonic of the demodulation. The field lock_lia_harm_mult is the multiplier N+1 (1 .. 32, integer);
+  // the parameter / register lock_lia_harm is N (x_ref / y_ref at (N+1) times the frequency of the reference).
+  var lia_harm_min = 1, lia_harm_max = 32;
+  // text of the field -> N+1 (integer 1 .. 32), NaN if not valid (empty, not an integer, 0, negative, > 32)
+  function parseLiaHarm(str) {
+    if(str === undefined || str === null) return NaN;
+    var t = String(str).trim();
+    if(!/^\+?[0-9]+$/.test(t)) return NaN;
+    var v = parseInt(t.replace('+', ''), 10);
+    if(!isFinite(v) || v < lia_harm_min || v > lia_harm_max) return NaN;
+    return v;
+  }
+  // N+1 of the parameters (NaN if missing)
+  function liaHarmOf(p) {
+    if(!p || p.lock_lia_harm === undefined || p.lock_lia_harm === null) return NaN;
+    var n = Number(p.lock_lia_harm);
+    return isFinite(n) ? Math.round(n) + 1 : NaN;
+  }
+  // Shows N+1 of the parameters in the field (not while the user edits it, unless force)
+  function liaHarmShow(force) {
+    if(!params.local) return;
+    var el = $('#lock_lia_harm_mult');
+    if(!force && el.is(':focus')) return;
+    var m = liaHarmOf(params.local);
+    if(isFinite(m)) el.val(String(m));
+  }
+  // Enter / blur of the field: N+1 -> lock_lia_harm = N, sent if it changed. Not valid: rejected, the value of the
+  // parameters is shown again
+  function liaHarmApply(that) {
+    $(that).parent().removeClass('input-group');
+    var m = parseLiaHarm($(that).val());
+    if(isNaN(m) || !params.local) { liaHarmShow(true); lia_ref_update(); return; }
+    $(that).val(String(m));
+    if(Number(params.local.lock_lia_harm) === m - 1) { lia_ref_update(); return; }
+    params.local.lock_lia_harm = m - 1;
+    lia_ref_update();
+    sendParams();
+  }
+  // Mouse wheel: +/- 1 (SHIFT x10, CTRL x100, as ScrollIncrement()), without wrap: a step out of 1 .. 32 does nothing
+  function liaHarmWheel(that, event, delta) {
+    event.preventDefault();
+    event.stopPropagation();
+    if(!params.local) return;
+    var inc = 1;
+    if(event.shiftKey) inc *= 10;
+    if(event.ctrlKey)  inc *= 100;
+    var wheel_dir = event.deltaY || -event.deltaX || delta || 0;
+    if(!wheel_dir) return;
+    var m = parseLiaHarm($(that).val());
+    if(isNaN(m)) m = liaHarmOf(params.local);
+    if(!isFinite(m)) m = 1;
+    var nm = m + (event.deltaFactor * wheel_dir > 0 ? inc : -inc);
+    if(nm < lia_harm_min || nm > lia_harm_max) nm = m;
+    $(that).val(String(nm));
+    liaHarmApply(that);   // sent if it changed, texts updated
+  }
+
   // ADPLL reset: pll_reset = 1 and, 300 ms later, 0 (it re-acquires)
   function liaPllReset() {
     if(!params.local) return;
@@ -2398,15 +2463,16 @@
                    vals + ' (holdover)</span>';
     txt += '&nbsp;' + vals;
     txt += ' | ' + lia_pll_states[state] + (nre ? ' | re-acq&nbsp;' + nre : '');
-    // 2.0.0-rc3: bit 8 loc_ext = x_ref / y_ref follow the ADPLL (after its first lock); bit 7 out_ext = the output reference
-    // (out1 / out2) too, only with "Output follows external reference" (lock_ref_out_ext = 1)
-    var out_ext = (st >> 7) & 1, follow = Math.round(Number(p.lock_ref_out_ext)) == 1;
-    txt += ' | output: ' + (out_ext ? '<b>external ref</b>' : (follow ? 'internal DDS until lock' : 'internal DDS (forced)'));
-    // warning: with the output on the external reference the ADPLL does not stay locked or re-acquires all the time
-    // (n_reacq saturated): the reference may come back from the own output (testAgent rc2, IN1 = OUT1 through the system)
-    if(follow && ((out_ext && !locked) || nre >= 7))
-      txt += '<br><span class="label label-danger lia-warn">external output not locking: reference may depend on own output' +
-             ' (set Output to internal DDS)</span>';
+    // bit 8 loc_ext: the oscillators (output reference out1 / out2 and x_ref / y_ref) follow the ADPLL, after its first
+    // lock. 2.1.0: always (the option "Output follows external reference", lock_ref_out_ext, was removed); bit 7 = bit 8.
+    var loc_ext = (st >> 8) & 1;
+    txt += ' | oscillators: ' + (loc_ext ? '<b>external ref</b>' : 'internal DDS until lock');
+    // warning: with the oscillators (and so the output) on the external reference the ADPLL does not stay locked or it
+    // re-acquires all the time (n_reacq saturated): the reference may come back from the own output (testAgent 2.0.0-rc2,
+    // IN1 = OUT1 through the system: the ADPLL locks to itself and drifts)
+    if((loc_ext && !locked) || nre >= 7)
+      txt += '<br><span class="label label-danger lia-warn">external reference not locking: it may depend on own output' +
+             ' (use the internal reference or a reference independent of out1 / out2)</span>';
     return txt;
   }
 
@@ -2422,6 +2488,17 @@
       var txt = '<small><b>f&nbsp;real&nbsp;=&nbsp;' + liaFmtHz(fr, 6) + '</b> | ftw&nbsp;=&nbsp;' + ftw;
       if(fr > 0) txt += ' | T&nbsp;=&nbsp;' + format_oom(1 / fr, 's');
       $('#lock_lia_freq_text').html(txt + (isNaN(f_in) ? ' <span class="text-danger">(not valid)</span>' : '') + '</small>');
+    }
+    // 2.1.0: harmonic: demodulation frequency (N+1)*f, f of the oscillators (internal DDS, or the ADPLL once locked)
+    var hm_in = parseLiaHarm($('#lock_lia_harm_mult').val());
+    var hm = isNaN(hm_in) ? liaHarmOf(p) : hm_in;
+    if(isFinite(hm)) {
+      var sw_h = Math.round(Number(p.lock_ref_sw)), ext_h = sw_h > 0 && ((Math.round(Number(p.lock_pll_status)) >> 8) & 1) == 1;
+      var ftw_h = ext_h ? liaFtwOf(p, 'lock_pll_ftw_hi', 'lock_pll_ftw_lo') : ftw;
+      var htxt = '<small><b>N&nbsp;=&nbsp;' + (hm - 1) + '</b> | demod.&nbsp;f&nbsp;=&nbsp;' + hm + '&nbsp;&times;&nbsp;f&nbsp;=&nbsp;' +
+                 (isFinite(ftw_h) ? '<b>' + liaFmtHz(hm * liaFtwToHz(ftw_h), 4) + '</b>' : '-') + (ext_h ? ' (ADPLL)' : '');
+      $('#lock_lia_harm_text').html(htxt + (isNaN(hm_in) && $('#lock_lia_harm_mult').val() !== '' ?
+                                    ' <span class="text-danger">(not valid: integer 1 .. 32)</span>' : '') + '</small>');
     }
     var ph = parseLiaPhase($('#lock_lia_phase').val());
     if(!isNaN(ph)) $('#lock_lia_phase_text').html('<small><b>' + (ph / 16384 * 360).toFixed(3) + '&nbsp;deg</b></small>');
@@ -4682,7 +4759,7 @@
     if ( $.inArray( param_name, [ 'lock_pidA_PSR', 'lock_pidA_ISR', 'lock_pidA_DSR', 'lock_pidA_SAT' ] )>-1 ) lock_pidA_update() ;
     if ( $.inArray( param_name, [ 'lock_pidB_PSR', 'lock_pidB_ISR', 'lock_pidB_DSR', 'lock_pidB_SAT' ] )>-1 ) lock_pidB_update() ;
     if ( $.inArray( param_name, [ 'lock_lpf_F0_tau', 'lock_lpf_F0_order' ] )>-1 ) lpf_update();
-    if ( param_name == 'lock_ref_sw' || param_name == 'lock_ref_out_ext' ) lia_ref_update();
+    if ( param_name == 'lock_ref_sw' ) lia_ref_update();
 
     // v2.3.24: Ext Trig before this change (the rule below applies only to a new value)
     var ext_prev = (param_name == 'lock_trig_sw' && params.local ? Number(params.local.lock_trig_sw) : null);
@@ -4821,6 +4898,12 @@
     if(! $.isPlainObject(orig_params)) {
       return;
     }
+
+    // 2.1.0: parameters removed from the App (configs / saved states of older versions): ignored, not kept in
+    // params.local (they would be sent in every POST and the controller would log "Parameter ... not found")
+    //   lock_ref_out_ext: "Output follows external reference" (2.0.0-rc3 .. 2.0.3), now the output always follows it
+    var obsolete_param_keys = ['lock_ref_out_ext'];
+    for(var oi = 0; oi < obsolete_param_keys.length; oi++) delete orig_params[ obsolete_param_keys[oi] ];
 
     // Keys missing in orig_params (a config of another App or of an older version, e.g. without lock_lpf_*):
     // keep the current values, so their controls and params.local do not change. .val(undefined) used to leave
@@ -5042,7 +5125,6 @@
     $('#lock_lpf_F0_tau'        ).val(params.original.lock_lpf_F0_tau           );
     $('#lock_lpf_F0_order'      ).val(params.original.lock_lpf_F0_order         );
     $('#lock_ref_sw'            ).val(params.original.lock_ref_sw               );
-    $('#lock_ref_out_ext'       ).val(params.original.lock_ref_out_ext          );
     $('#lock_error_sw'          ).val(params.original.lock_error_sw             );
     $('#lock_read_ctrl'         ).val(params.original.lock_read_ctrl            );
     $('#lock_pidA_sw'           ).val(params.original.lock_pidA_sw              );
@@ -5119,6 +5201,7 @@
 
     lock_ramp_step_update();
     liaFreqShow(false);     // lock_in+pid_plus (was lock_modulation_update)
+    liaHarmShow(false);     // 2.1.0: Harmonic field = lock_lia_harm + 1
     lia_ref_update();
     lock_ctrl_update();
     lock_pidA_update();
@@ -6666,7 +6749,7 @@
     <div class="container">
       <a id="btn_exit" class="pull-left" href="/index.html"><span class="glyphicon glyphicon-chevron-left" title="Exit" alt="Exit"></span></a>
       <img class="logo pull-left" src="../assets/images/logo_white.png">
-      <h2 class="page-title">Lock-in+PID plus (v2.0.3)</h2>
+      <h2 class="page-title">Lock-in+PID plus (v2.1.0)</h2>
     </div>
   </div>
   <div class="container">
@@ -7571,9 +7654,9 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_lia_freq" class="col-xs-4 control-label" title="Frequency of the reference (out1 cos_ref / out2 sin_ref through Modulation, and the internal local oscillator). Hz, or with units: 49.6 kHz, 1 MHz, 100 mHz. Enter to apply. f = ftw*125 MHz/2^32 (steps of 0.0291 Hz, up to 62.5 MHz)">Frequency:</label>
+                          <label for="lock_lia_freq" class="col-xs-4 control-label" title="Frequency of the reference (cos_ref on out1 and out2 through Modulation, and the internal local oscillator; X / Y demodulate at Harmonic times it). Hz, or with units: 49.6 kHz, 1 MHz, 100 mHz. Enter to apply. f = ftw*125 MHz/2^32 (steps of 0.0291 Hz, up to 62.5 MHz)">Frequency:</label>
                           <div class="col-xs-8">
-                            <input type="text" autocomplete="off" class="form-control" value="49603.1742" id="lock_lia_freq" title="Frequency of the reference (out1 cos_ref / out2 sin_ref through Modulation, and the internal local oscillator). Hz, or with units: 49.6 kHz, 1 MHz, 100 mHz. Enter to apply. f = ftw*125 MHz/2^32 (steps of 0.0291 Hz, up to 62.5 MHz)">
+                            <input type="text" autocomplete="off" class="form-control" value="49603.1742" id="lock_lia_freq" title="Frequency of the reference (cos_ref on out1 and out2 through Modulation, and the internal local oscillator; X / Y demodulate at Harmonic times it). Hz, or with units: 49.6 kHz, 1 MHz, 100 mHz. Enter to apply. f = ftw*125 MHz/2^32 (steps of 0.0291 Hz, up to 62.5 MHz)">
                           </div>
                           <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_lia_freq_text"></div>
@@ -7585,7 +7668,7 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_ref_sw" class="col-xs-4 control-label" title="Reference of the demodulation (local oscillators X / Y). Internal: the DDS above. External: the ADPLL locks to the rising edges of the DIO0_P pin (ext. trigger) or of IN1 / IN2 (comparator with hysteresis). With an external reference, once the ADPLL has locked (until then everything runs on the internal DDS above), x_ref / y_ref follow the ADPLL; the output reference (out1 cos / out2 sin of Modulation) too only with Output = follows external reference (fixed phase to the reference, not moved by Demod. phase); without the reference (NO REF) it keeps the holdover frequency">Reference:</label>
+                          <label for="lock_ref_sw" class="col-xs-4 control-label" title="Reference of the demodulation (local oscillators X / Y). Internal: the DDS above. External: the ADPLL locks to the rising edges of the DIO0_P pin (ext. trigger) or of IN1 / IN2 (comparator with hysteresis). With an external reference, once the ADPLL has locked (until then everything runs on the internal DDS above), x_ref / y_ref and the output reference (cos_ref on out1 / out2 through Modulation) follow the ADPLL (fixed phase to the reference, not moved by Demod. phase; do not use a reference that comes back from the own outputs); without the reference (NO REF) it keeps the holdover frequency">Reference:</label>
                           <div class="col-xs-8">
                             <select id="lock_ref_sw" class="form-control">
                               <option  value="0" selected="selected">internal (DDS)</option>
@@ -7603,22 +7686,25 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_ref_out_ext" class="col-xs-4 control-label" title="Output follows external reference: what Modulation adds to out1 (cos) / out2 (sin). internal DDS: always the DDS above (safe in any setup). follows external: after the lock of the ADPLL, the external reference regenerated (do not use it if the reference comes back from the own output: the ADPLL would lock to itself)">Output:</label>
+                          <label for="lock_lia_harm_mult" class="col-xs-4 control-label" title="Harmonic of the demodulation: X / Y (local oscillators x_ref / y_ref) at this multiple of the reference frequency (1: fundamental, 2: 2f ... 32: 32f). Integer 1 .. 32 (register lia_harm = N = Harmonic - 1, 0 .. 31). Demod. phase is the phase on that harmonic. The output reference (Modulation) and the Ext Trig ref. period stay on the fundamental">Harmonic:</label>
                           <div class="col-xs-8">
-                            <select id="lock_ref_out_ext" class="form-control">
-                              <option  value="0" selected="selected">internal DDS (always)</option>
-                              <option  value="1">follows external reference (after lock)</option>
-                            </select>
+                            <input type="text" autocomplete="off" class="form-control" value="1" id="lock_lia_harm_mult" title="Harmonic of the demodulation: X / Y (local oscillators x_ref / y_ref) at this multiple of the reference frequency (1: fundamental, 2: 2f ... 32: 32f). Integer 1 .. 32 (register lia_harm = N = Harmonic - 1, 0 .. 31). Demod. phase is the phase on that harmonic. The output reference (Modulation) and the Ext Trig ref. period stay on the fundamental">
                           </div>
+                          <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
+                            <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_lia_harm_text"></div>
+                          </div>
+                        </div>
+                      </form>
+                    </div>
                         </div>
                       </form>
                     </div>
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_lia_phase" class="col-xs-4 control-label" title="Phase of the local oscillators x_ref / y_ref (X / Y): counts (16384 = 360 deg) or with units: 90 deg">Demod. phase:</label>
+                          <label for="lock_lia_phase" class="col-xs-4 control-label" title="Phase of the local oscillators x_ref / y_ref (X / Y), on the Harmonic: counts (16384 = 360 deg) or with units: 90 deg">Demod. phase:</label>
                           <div class="col-xs-8">
-                            <input type="text" autocomplete="off" class="form-control" value="0" id="lock_lia_phase" title="Phase of the local oscillators x_ref / y_ref (X / Y): counts (16384 = 360 deg) or with units: 90 deg">
+                            <input type="text" autocomplete="off" class="form-control" value="0" id="lock_lia_phase" title="Phase of the local oscillators x_ref / y_ref (X / Y), on the Harmonic: counts (16384 = 360 deg) or with units: 90 deg">
                           </div>
                           <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="lock_lia_phase_text"></div>
@@ -7860,7 +7946,7 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_mod_out1" class="col-xs-4 control-label">A&nbsp;Out1:</label>
+                          <label for="lock_mod_out1" class="col-xs-4 control-label" title="Amplitude of the modulation added to out1: cos_ref (the reference, fundamental)">A&nbsp;Out1:</label>
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="-1" id="lock_mod_out1" step="1" min="-1" max="8191">
                             <span style="display: none;" class="input-group-btn" id="lock_mod_out1_apply">
@@ -7873,7 +7959,7 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_mod_out2" class="col-xs-4 control-label">A&nbsp;Out2:</label>
+                          <label for="lock_mod_out2" class="col-xs-4 control-label" title="Amplitude of the modulation added to out2: cos_ref (the reference, fundamental; it was sin_ref up to 2.0.3)">A&nbsp;Out2:</label>
                           <div class="col-xs-4 col-sm-8">
                             <input type="number" autocomplete="off" class="form-control" value="-1" id="lock_mod_out2" step="1" min="-1" max="8191">
                             <span style="display: none;" class="input-group-btn" id="lock_mod_out2_apply">

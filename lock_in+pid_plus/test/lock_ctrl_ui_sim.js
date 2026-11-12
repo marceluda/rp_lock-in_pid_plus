@@ -181,7 +181,7 @@ function makeEnv(server) {
     document: { activeElement: null }, plot, autorun: 1, refresh_counter: 0, meas_panel_dec: 5, trigger_just_set: false,
     last_unit_mode: 0, downloading: false, user_editing: false, control_lost: false,
     floatToLocalString: x => String(x), shortenFloat: x => x, convertHz: x => x, convertSec: x => x, parseLocalFloat: parseFloat,
-    lock_ramp_step_update() {}, lia_ref_update() {}, liaFreqShow() {}, lia_pll_display() {}, lock_ctrl_update() {}, lock_pidA_update() {}, lock_pidB_update() {},
+    lock_ramp_step_update() {}, lia_ref_update() {}, liaFreqShow() {}, liaHarmShow() {}, lia_pll_display() {}, lock_ctrl_update() {}, lock_pidA_update() {}, lock_pidB_update() {},
     lpf_update() {}, display_update() {}, updateTriggerSlider() {}, updateGraphData() {}, saveState() {}, redrawPlot() {},
     showModalError: m => log.push('MODAL ' + m), app_id: 'x', post_url: '/data' };
   const pending = [];

@@ -114,20 +114,62 @@ check('internal: 2^32/1704352 cycles', Math.abs(M({ lock_ref_sw: 0, lock_lia_ftw
 check('external after the first lock (loc_ext, output internal: 269): ADPLL ftw', M({ lock_ref_sw: 2, lock_pll_status: 269, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 16, lock_pll_ftw_lo: 0 }) === 4096);
 check('external before the first lock: internal DDS', Math.abs(M({ lock_ref_sw: 1, lock_pll_status: 0, lock_lia_ftw_hi: 26, lock_lia_ftw_lo: 416, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) - 2520.0001) < 1e-3);
 check('external locked with ftw 0 (not possible): 0', M({ lock_ref_sw: 1, lock_pll_status: 397, lock_pll_ftw_hi: 0, lock_pll_ftw_lo: 0 }) === 0);
-// 2.0.0-rc3: output text and warning (lock_ref_out_ext, bits 7 out_ext / 8 loc_ext)
-const P5 = (st, fol) => ({ lock_pll_status: st, lock_ref_out_ext: fol, lock_pll_ftw_hi: 52, lock_pll_ftw_lo: 28102, lock_pll_err: 0 });
-const t397 = T(P5(397, 1));
-check('397, follow on: output external ref, no warning', /output: <b>external ref/.test(t397) && !/lia-warn/.test(t397), t397);
-const t269 = T(P5(269, 0));
-check('269, follow off: output internal DDS (forced), no warning', /output: internal DDS \(forced\)/.test(t269) && !/lia-warn/.test(t269), t269);
-const t0f = T(P5(0, 1));
-check('0, follow on: output internal DDS until lock', /output: internal DDS until lock/.test(t0f) && !/lia-warn/.test(t0f), t0f);
-const tw1 = T(P5(256 + 128 + 2, 1));
-check('follow on, output external, NO REF (not locked): warning', /lia-warn/.test(tw1) && /depend on own output/.test(tw1), tw1);
-const tw2 = T(P5(7 * 16, 1));
-check('follow on, n_reacq saturated (7): warning', /lia-warn/.test(tw2), tw2);
-const tw3 = T(P5(7 * 16, 0));
-check('follow off, n_reacq 7: no warning (output never external)', !/lia-warn/.test(tw3), tw3);
+// 2.1.0: oscillators text and warning (bit 8 loc_ext; the option lock_ref_out_ext was removed: no toggle)
+const P5 = (st) => ({ lock_pll_status: st, lock_pll_ftw_hi: 52, lock_pll_ftw_lo: 28102, lock_pll_err: 0 });
+const t397 = T(P5(397));
+check('397: oscillators external ref, no warning', /oscillators: <b>external ref/.test(t397) && !/lia-warn/.test(t397), t397);
+const t0f = T(P5(0));
+check('0: oscillators internal DDS until lock, no warning', /oscillators: internal DDS until lock/.test(t0f) && !/lia-warn/.test(t0f), t0f);
+const tw1 = T(P5(256 + 128 + 2));
+check('loc_ext, NO REF (not locked): warning', /lia-warn/.test(tw1) && /depend on own output/.test(tw1), tw1);
+const tw2 = T(P5(7 * 16));
+check('n_reacq saturated (7): warning', /lia-warn/.test(tw2), tw2);
+const t12m = T(P5(12));
+check('TRACK not locked before the first lock (loc_ext 0, n_reacq 0): no warning', !/lia-warn/.test(t12m), t12m);
+check('no text of the removed Output option', !/forced|set Output/.test(t397 + t0f + tw1 + tw2));
+
+// 2.1.0: Harmonic field (N+1, 1 .. 32) -> lock_lia_harm = N
+const PHm = get('parseLiaHarm');
+for(const [v, e] of [['1', 1], ['2', 2], [' 3 ', 3], ['+4', 4], ['31', 31], ['32', 32]])
+  check(`harmonic "${v}" = ${e}`, PHm(v) === e, PHm(v));
+for(const v of ['0', '-1', '33', '1.5', '2.0', 'abc', '', '1e1', '2x'])
+  check(`harmonic "${v}" not valid`, isNaN(PHm(v)), PHm(v));
+{
+  const L = ctx.params.local;
+  L.lock_lia_harm = 0; posts = [];
+  const ap = get('liaHarmApply');
+  E('lock_lia_harm_mult').value = '3'; ap('#lock_lia_harm_mult');
+  check('Harmonic 3 -> lock_lia_harm 2, one POST', L.lock_lia_harm === 2 && posts.length === 1 && posts[0].lock_lia_harm === 2, JSON.stringify(posts));
+  E('lock_lia_harm_mult').value = '32'; ap('#lock_lia_harm_mult');
+  check('Harmonic 32 -> lock_lia_harm 31 (x32)', L.lock_lia_harm === 31 && posts.length === 2);
+  for(const bad of ['0', '-2', '2.5', '33', 'x']) {
+    E('lock_lia_harm_mult').value = bad; ap('#lock_lia_harm_mult');
+    check(`Harmonic "${bad}" rejected: no POST, field restored to 32`, posts.length === 2 && L.lock_lia_harm === 31 && E('lock_lia_harm_mult').value === '32', E('lock_lia_harm_mult').value);
+  }
+  E('lock_lia_harm_mult').value = '32'; ap('#lock_lia_harm_mult');
+  check('same value: no POST', posts.length === 2);
+  // wheel: +/- 1, limits 1 .. 32 without wrap
+  const wh = get('liaHarmWheel');
+  const ev = (d, sh) => ({ deltaY: d, deltaX: 0, deltaFactor: 1, shiftKey: !!sh, ctrlKey: false, preventDefault() {}, stopPropagation() {} });
+  wh('#lock_lia_harm_mult', ev(1));
+  check('wheel up at 32: stays 32 (no wrap), no POST', L.lock_lia_harm === 31 && posts.length === 2 && E('lock_lia_harm_mult').value === '32');
+  wh('#lock_lia_harm_mult', ev(-1));
+  check('wheel down: 31 -> lock_lia_harm 30', L.lock_lia_harm === 30 && E('lock_lia_harm_mult').value === '31' && posts.length === 3);
+  L.lock_lia_harm = 0; E('lock_lia_harm_mult').value = '1';
+  wh('#lock_lia_harm_mult', ev(-1));
+  check('wheel down at 1: stays 1 (no wrap)', L.lock_lia_harm === 0 && E('lock_lia_harm_mult').value === '1' && posts.length === 3);
+  wh('#lock_lia_harm_mult', ev(1));
+  check('wheel up at 1: 2 -> lock_lia_harm 1', L.lock_lia_harm === 1 && E('lock_lia_harm_mult').value === '2' && posts.length === 4);
+  // server value shown as N+1
+  L.lock_lia_harm = 4; get('liaHarmShow')(true);
+  check('server lock_lia_harm 4 shown as 5', E('lock_lia_harm_mult').value === '5');
+  // text: demod. f = (N+1) * f
+  L.lock_ref_sw = 0; L.lock_lia_ftw_hi = 26; L.lock_lia_ftw_lo = 416; E('lock_lia_freq').value = '';
+  get('lia_ref_update')();
+  const ht = E('lock_lia_harm_text').html;
+  check('text: N = 4, demod. f = 5 x 49.603 kHz = 248.0159 kHz', /N&nbsp;=&nbsp;4/.test(ht) && /248\.0159&nbsp;kHz/.test(ht), ht);
+  L.lock_lia_harm = 0; get('liaHarmShow')(true);
+}
 
 // v2.0.0: holdover values marked (NO REF, or not TRACK)
 check('status 50 (NO REF): f_meas / err dimmed and marked (holdover)', /lia-old/.test(t50) && /\(holdover\)/.test(t50), t50);

@@ -179,8 +179,8 @@ typedef struct rp_osc_meas_res_s {
 #define LOCK_LIA_FTW_HI                 121
 #define LOCK_LIA_FTW_LO                 122
 #define LOCK_LIA_PHASE                  123
-#define LOCK_REF_SW                     124
-#define LOCK_REF_OUT_EXT                125
+#define LOCK_LIA_HARM                   124
+#define LOCK_REF_SW                     125
 #define LOCK_REF_HYST                   126
 #define LOCK_PLL_RESET                  127
 #define LOCK_PLL_KP_SH                  128

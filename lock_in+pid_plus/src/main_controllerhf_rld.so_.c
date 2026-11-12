@@ -352,17 +352,17 @@ static rp_app_params_t rp_main_params[PARAMS_NUM+1] = {
     { "lock_lia_ftw_hi"               ,     26, 1, 0,            0,        65535 }, /** lia_ftw[31:16] (f = ftw*125e6/2^32) **/
     { "lock_lia_ftw_lo"               ,    416, 1, 0,            0,        65535 }, /** lia_ftw[15:0] **/
     { "lock_lia_phase"                ,      0, 1, 0,            0,        16383 }, /** phase of the local oscillators x_ref/y_ref (16384 = 360 deg) **/
+    { "lock_lia_harm"                 ,      0, 1, 0,            0,           31 }, /** harmonic of the demodulation N: x_ref/y_ref at (N+1)*f (the page shows N+1) **/
     { "lock_ref_sw"                   ,      0, 1, 0,            0,            3 }, /** reference source: 0 internal, 1 DIO0_P, 2 IN1, 3 IN2 **/
-    { "lock_ref_out_ext"              ,      0, 1, 0,            0,            1 }, /** 1: output reference follows the external one (after the lock); 0: internal DDS **/
     { "lock_ref_hyst"                 ,     40, 1, 0,            0,         8191 }, /** hysteresis of the IN1/IN2 comparator (ADC counts) **/
     { "lock_pll_reset"                ,      0, 1, 0,            0,            1 }, /** ADPLL reset **/
     { "lock_pll_kp_sh"                ,      3, 1, 0,            0,           31 }, /** ADPLL kp = 2^-kp_sh **/
     { "lock_pll_ki_sh"                ,      8, 1, 0,            0,           31 }, /** ADPLL ki = 2^-ki_sh (critical: 2*kp_sh+2) **/
     { "lock_pll_phase_off"            ,  -16384, 1, 0,       -32768,        32767 }, /** ADPLL phase of the NCO at the rising edge (65536 = 360 deg) **/
-    { "lock_pll_lat_comp"             ,    152, 1, 0,            0,         1023 }, /** ADPLL latency compensation (clk, 4 fractional bits) **/
+    { "lock_pll_lat_comp"             ,    184, 1, 0,            0,         1023 }, /** ADPLL latency compensation (clk, 4 fractional bits) **/
     { "lock_pll_lock_thr"             ,   1024, 1, 0,            0,        32767 }, /** ADPLL lock threshold (65536 = 360 deg) **/
     { "lock_pll_blank"                ,     32, 1, 0,            0,          255 }, /** ADPLL blanking of the reference (clk) **/
-    { "lock_pll_status"               ,      0, 0, 1,            0,          511 }, /** ADPLL status: [loc_ext,out_ext,n_reacq(3),state(2),ref_lost,locked] **/
+    { "lock_pll_status"               ,      0, 0, 1,            0,          511 }, /** ADPLL status: [loc_ext,loc_ext,n_reacq(3),state(2),ref_lost,locked] **/
     { "lock_pll_ftw_hi"               ,      0, 0, 1,            0,        65535 }, /** pll_ftw[31:16] (measured f = pll_ftw*125e6/2^32) **/
     { "lock_pll_ftw_lo"               ,      0, 0, 1,            0,        65535 }, /** pll_ftw[15:0] **/
     { "lock_pll_err"                  ,      0, 0, 1,       -32768,        32767 }, /** ADPLL phase error of the last edge (65536 = 360 deg) **/

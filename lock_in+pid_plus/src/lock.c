@@ -360,7 +360,7 @@ int lock_update(rp_app_params_t *params)
   //g_lock_reg->pll_period                = (int)params[LOCK_PLL_PERIOD               ].value;
   //g_lock_reg->x_ref                     = (int)params[LOCK_X_REF                    ].value;
   //g_lock_reg->y_ref                     = (int)params[LOCK_Y_REF                    ].value;
-    g_lock_reg->ref_out_ext               = (int)params[LOCK_REF_OUT_EXT              ].value;
+    g_lock_reg->lia_harm                  = (int)params[LOCK_LIA_HARM                 ].value;
   // [FPGAUPDATE DOCK END]
 
   //TRACE("LOLO: stream_ip = %d \n",  (int)params[LOCK_STREAM_IP                ].value );
@@ -442,8 +442,8 @@ int lock_update_main(rp_app_params_t *params)
     params[121].value = (float) ((g_lock_reg->lia_ftw >> 16)& 0xffff) ; // lock_lia_ftw_hi
     params[122].value = (float) ((g_lock_reg->lia_ftw      )& 0xffff) ; // lock_lia_ftw_lo
     params[123].value = (float)g_lock_reg->lia_phase             ; // lock_lia_phase
-    params[124].value = (float)g_lock_reg->ref_sw                ; // lock_ref_sw
-    params[125].value = (float)g_lock_reg->ref_out_ext           ; // lock_ref_out_ext
+    params[124].value = (float)g_lock_reg->lia_harm              ; // lock_lia_harm
+    params[125].value = (float)g_lock_reg->ref_sw                ; // lock_ref_sw
     params[126].value = (float)g_lock_reg->ref_hyst              ; // lock_ref_hyst
     params[127].value = (float)g_lock_reg->pll_reset             ; // lock_pll_reset
     params[128].value = (float)g_lock_reg->pll_kp_sh             ; // lock_pll_kp_sh

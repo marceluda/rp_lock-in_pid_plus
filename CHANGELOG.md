@@ -1,5 +1,50 @@
 # lock_in+pid_plus
 
+## v2.1.0 (2026-11-12, rc1)
+
+- **out2 modulation = cos_ref** (`lock.v`): `out_cos2 = mod_out2 * cos_ref` (it was `sin_ref`): Modulation adds the same
+  reference to out1 and out2. Page: titles of Frequency / A Out1 / A Out2 updated.
+- **One oscillator selection** (`lia_ref.v`): `loc_ext` and `out_ext` merged. After the first lock of the ADPLL the output
+  reference (out1/out2) **and** `x_ref`/`y_ref` follow the ADPLL; before it, the internal DDS (as 2.0.x with "Output follows
+  external reference"). The input `out_follow` and the register **`ref_out_ext` (0x1D0) were removed**: 0x1D0 is a hole
+  (reads 0, `reserved_1D0[1]` in `lock_reg_t` + `_Static_assert`), the other addresses do not move. Page: *Output* control
+  removed; the status text says "oscillators: external ref / internal DDS until lock"; the warning "external reference not
+  locking: it may depend on own output" is shown when the oscillators are on the ADPLL and it is not locked, or `n_reacq`
+  is saturated (7). Old configs / saved states with `lock_ref_out_ext` load without errors (the key is dropped in
+  `loadParams()`). `control_finn.set_reference(src)` without `out_follow`.
+- **`pll_status`** (0x1B8, 9 bits): bit 7 (was `out_ext`) = bit 8 (`loc_ext`); locked = 397 (as 2.0.x with Output follows).
+  `worker.c` (Ext Trig ref. period) keeps using bit 8.
+- **Demodulation on a harmonic.** New register **`lia_harm`** (0x1D4, 5 bits, reset 0) = N: `x_ref = cos((N+1)·φ + lia_phase)`,
+  `y_ref = sin((N+1)·φ + lia_phase)`, while `cos_ref`/`sin_ref` (outputs) and the Ext Trig "reference period" stay on the
+  fundamental. The multiplication is done on the full 32-bit phase (acc of the internal NCO, and of the ADPLL through
+  its new output `acc_mon`), modulo 2^32, with a shift-and-add of the 6 bits of N+1 in two registered stages (three
+  partial sums, then their sum), and only then truncated to the 14 bits of `DDS_mem`; `lia_phase` is added after it (phase
+  on the harmonic). With N = 0, `x_ref == cos_ref` and `y_ref == sin_ref` on every clock (internal or external reference).
+  - **Latency:** the phase of `cos_ref`/`sin_ref` (and `ref_trig`) is delayed by the same 2 registers, so all references
+    come **2 clk later** with respect to the phase (6 clk instead of 4); relative timing unchanged. With an external
+    reference this is compensated with **`pll_lat_comp` default 184** (11.5 clk; it was 152 = 9.5 clk): sim, IN1 100 kHz,
+    phase of X −0.01°. Saved configs with 152 give 2 clk of phase lag (−0.58° at 100 kHz, ×(N+1) on the harmonic).
+  - With N > 0 the phase of `x_ref` to an external reference is (N+1) × that of the fundamental (`pll_phase_off` −90° →
+    −(N+1)·90°): set it with Demod. phase.
+  - Page: new *Harmonic* field (Lock-in reference, after Reference) with the multiplier N+1: integer 1 .. 32 (default 1),
+    sends `lock_lia_harm` = value − 1; Enter / blur apply, not valid (not an integer, 0, negative, > 32) is rejected and
+    the value of the parameters is shown again; mouse wheel ±1 (SHIFT ×10, CTRL ×100), without wrap, a step out of
+    1 .. 32 does nothing; text below: "N = …, demod. f = (N+1) × f = …" (f of the ADPLL once locked), in a `clear: both`
+    wrapper. The parameter from the server is shown as N+1.
+  - `config_tool.py`, `src/` (`lock_reg_t`, params, `lock.c`), `c/lock` (`lia_harm`), `py/hugo.py`,
+    `control_finn.set_harmonic(mult)` / `get_harmonic()`, `doc/FPGA.md`.
+- Tests: `lia_ref_sim` PASS: new cases 7 / 7b, on every clock the harmonic phase equals a model ((N+1)·acc delayed 2 clk)
+  and the fundamental phase equals acc delayed 2 clk, for N = 0, 1, 2, 31, internal reference and ADPLL locked to IN1;
+  x_ref period 2520/(N+1) (78.75 clk with N = 31) and 1250/(N+1) with the ADPLL; N = 0: x_ref == cos_ref, y_ref == sin_ref;
+  in1 = sine at 2f / 3f: R = A·4095/2 (±0.02 %) only with N = 1 / 2, < 0.07 % otherwise; Ext Trig ref. period 2520 clk with
+  N = 2; 0x1D0 reads 0 after a write, `lia_harm` reads back 5 bits. `lock_bus_read_sim` PASS. `lia_ref_ui_sim` 95/95 (Harmonic:
+  parse, apply, reject + restore, wheel limits 1 / 32 without wrap, N+1 shown, text; status text and warning without the
+  toggle). `auto_set_c_sim` 64/64. `minor_ui_sim` / `trig_input_units_sim` fail as in 2.0.3 (`input_wrap` not defined in their
+  extraction, a test issue since 2.0.2).
+- FPGA (Vivado 2020.1): new logic without negative slack (to the harmonic multiplier +2.070 ns, from it +3.120, worst path
+  from `lia_ref` +0.945, to it +0.342); inherited WNS −0.925 ns (436 endpoints, PID A/B, LPF X/Y, scope; not closed).
+  LUT 71.9 %, DSP 34/80, BRAM 20/60.
+
 ## v2.0.3 (2026-11-12)
 
 - New App icon (`info/icon.png`, 100×100, same as `resources/icon.png`), by the user. The source logo is now

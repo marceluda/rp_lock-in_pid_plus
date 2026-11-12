@@ -785,7 +785,7 @@ typedef struct lock_reg_t {
     int32_t  pll_phase_off;
     
     /** @brief Offset 20'h001AC - pll_lat_comp
-      *  ADPLL latency compensation (clk, 4 fractional bits; 152 = 9.5 clk)
+      *  ADPLL latency compensation (clk, 4 fractional bits; 184 = 11.5 clk)
       *
       *  bits [31:10] - Reserved
       *  bits [ 9: 0] - Data
@@ -809,7 +809,7 @@ typedef struct lock_reg_t {
     uint32_t pll_blank;
     
     /** @brief Offset 20'h001B8 - pll_status
-      *  ADPLL status: [loc_ext,out_ext,n_reacq(3),state(2),ref_lost,locked]; loc_ext: x_ref/y_ref on the ADPLL (after its first lock); out_ext: also out1/out2 (ref_out_ext)
+      *  ADPLL status: [loc_ext,loc_ext,n_reacq(3),state(2),ref_lost,locked]; loc_ext: oscillators (out1/out2 and x_ref/y_ref) on the ADPLL (after its first lock); bit 7 = bit 8 since 2.1.0
       *
       *  bits [31: 9] - Reserved
       *  bits [ 8: 0] - Data
@@ -855,13 +855,16 @@ typedef struct lock_reg_t {
       */
     int32_t  y_ref;
     
-    /** @brief Offset 20'h001D0 - ref_out_ext
-      *  1: the output reference (out1/out2) follows the external reference after the lock of the ADPLL; 0: always the internal DDS
+    /** @brief Offset 20'h001D0 .. 20'h001D0 - reserved (removed registers, read 0) */
+    uint32_t reserved_1D0[1];
+    
+    /** @brief Offset 20'h001D4 - lia_harm
+      *  harmonic of the demodulation: x_ref/y_ref at (lia_harm+1) times the frequency of cos_ref/sin_ref (0: fundamental)
       *
-      *  bits [31: 1] - Reserved
-      *  bit  [0]     - Data
+      *  bits [31: 5] - Reserved
+      *  bits [ 4: 0] - Data
       */
-    uint32_t ref_out_ext;
+    uint32_t lia_harm;
     
 
 } lock_reg_t;

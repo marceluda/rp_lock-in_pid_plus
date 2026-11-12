@@ -90,6 +90,7 @@ module adpll #(
     input  wire        [15-1:0] lock_thr,       // |e| maximo para lock (1/2^16 ciclo)
     input  wire        [8-1:0]  blank,          // blanking de ref_in despues de cada cambio (clk; 0 = sin)
     output wire        [14-1:0] phase,          // acc[31:18]
+    output wire        [32-1:0] acc_mon,        // acc completo (lock_in+pid_plus v2.1.0: fase del armonico en lia_ref.v)
     output wire        [32-1:0] ftw_mon,        // f = ftw*125e6/2^32
     output reg  signed [16-1:0] err_mon,        // e[31:16] del ultimo flanco (1/2^16 ciclo)
     output wire        [PW-1:0] period_mon,     // clk por periodo (ultimo flanco aceptado)
@@ -297,6 +298,7 @@ module adpll #(
     end
 
     assign ftw_mon = ftw;
+    assign acc_mon = acc;
     assign status  = {n_reacq, state, ref_lost, locked};
 
 endmodule

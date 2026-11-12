@@ -154,7 +154,7 @@ function makeEnv(init, ls) {
     last_unit_mode: 0, downloading: false, user_editing: false, control_lost: false, trig_dragging: false, last_get_failed: false,
     floatToLocalString: x => String(x), shortenFloat: x => x, convertHz: x => x, convertSec: x => x, parseLocalFloat: parseFloat,
     format_oom: (n, u) => String(n) + u,
-    lock_ramp_step_update() {}, lia_ref_update() {}, liaFreqShow() {}, lia_pll_display() {}, lock_ctrl_update() {}, lock_pidA_update() {}, lock_pidB_update() {},
+    lock_ramp_step_update() {}, lia_ref_update() {}, liaFreqShow() {}, liaHarmShow() {}, lia_pll_display() {}, lock_ctrl_update() {}, lock_pidA_update() {}, lock_pidB_update() {},
     lpf_update() {}, display_update() {}, updateTriggerSlider() {}, saveState() {}, redrawPlot() {}, updateRanges() {}, initPlot() {},
     filterData: d => d, showModalError: m => log.push({ t: clock.t, kind: 'MODAL', m }), app_id: 'lock_in+pid_plus',
     post_url: '/data', get_url: '/data', request_timeout: 10000, update_interval: 50, isEscapeKey: e => e.key == 'Escape',

@@ -150,7 +150,7 @@ static registers_t registers[] = {
     { "pll_period"             , 113, 0, 1,          0,   16777215 },
     { "x_ref"                  , 114, 1, 1,      -8192,       8191 },
     { "y_ref"                  , 115, 1, 1,      -8192,       8191 },
-    { "ref_out_ext"            , 116, 0, 0,          0,          1 }
+    { "lia_harm"               , 117, 0, 0,          0,         31 }
     // [LOCKREGS DOCK END]
 };
 

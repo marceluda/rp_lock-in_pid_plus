@@ -144,7 +144,7 @@ to 4294967295 (v2.3.16). If the page later rewrites the lock registers it writes
 | `0x080` | 32 | `error_mean` | R | 32 | s | int32 | — | Sum of `error` over 2²⁷ ticks (1.074 s) / 2⁹. Mean in counts = `error_mean / 2^18` (`src/lock.c` l. 440). |
 | `0x084` | 33 | `error_std` | R | 32 | s | int32 | — | Sum of `|error|²` over 2²⁷ ticks / 2²². Mean square = `error_std / 32`; std = √(mean square − mean²) (`src/lock.c` l. 441-442). |
 | `0x088` | 34 | `mod_out1` | RW | 14 | s | -1..8191 | −1 | Amplitude of the modulation (`cos_ref`) added to OUT1. **Negative = off.** Added amplitude ≈ `mod_out1 / 2` counts (see [App.md](App.md#modulation-generator)). |
-| `0x08C` | 35 | `mod_out2` | RW | 14 | s | -1..8191 | −1 | Same for OUT2, with `sin_ref`. |
+| `0x08C` | 35 | `mod_out2` | RW | 14 | s | -1..8191 | −1 | Same for OUT2, with `cos_ref` (lock_in+pid_plus 2.1.0; `sin_ref` up to 2.0.3). |
 | `0x090` | 36 | `gen_mod_phase` | RW | 12 | u | 0..2519 | 0 | Phase of `cos_1f`, `cos_2f`, `cos_3f` with respect to `cos_ref`, in units of 360°/2520 = 0.143°. |
 | `0x094` | 37 | `gen_mod_hp` | RW | 14 | u | 0..16383 | 0 | Modulation period: f = 125 MHz / (2520 · (`gen_mod_hp` + 1)) → 49.603 kHz .. 3.03 Hz. |
 | `0x0C0` | 48 | `sin_ref` | R | 14 | s | ±4094 | — | Sine reference (quadrature). |
@@ -170,29 +170,34 @@ The 28-bit outputs scale as `X_28 ≈ A · 2^11`, where `A` is the amplitude (in
 output reference (DDS, ±4095); `X_28` / `Y_28` are demodulated with `x_ref` / `y_ref`. Since v2.0.0, with `ref_sw` ≠ 0 the output reference
 `cos_ref` / `sin_ref` (Modulation on out1 / out2) also takes the phase of the ADPLL (fixed phase to the external reference,
 not moved by `lia_phase`; in NO REF it keeps the holdover frequency). Since 2.0.0-rc2 only after the first lock of the
-ADPLL (`loc_ext`, bit 8 of `pll_status`): until then `x_ref` / `y_ref` run on the internal DDS; since rc3 the output reference
-follows only with `ref_out_ext` = 1 (default 0: out1/out2 always on the internal DDS).
+ADPLL (`loc_ext`, bit 8 of `pll_status`): until then everything runs on the internal DDS. (2.0.0-rc3 .. 2.0.3: the output
+reference followed only with `ref_out_ext` = 1; removed in 2.1.0, the output and `x_ref` / `y_ref` always follow the same
+phase, 0x1D0 is a hole.) Since 2.1.0 Modulation adds `cos_ref` to out1 **and** out2, and `x_ref` / `y_ref` run at
+(`lia_harm`+1) times the frequency of `cos_ref`: x_ref = cos((N+1)·φ + lia_phase), the multiplication done on the 32-bit
+phase (acc of the NCO / ADPLL) and then truncated to 14 bits. Latency phase → references 6 clk (4 up to 2.0.3, the same for
+cos/sin and x/y: with N = 0, x_ref = cos_ref), so `pll_lat_comp` default 184 (11.5 clk, was 152).
 
 | Offset | Name | Bits | R/W | Reset | Description |
 |---|---|---|---|---|---|
 | 0x18C | `lia_ftw` | 32 u | RW | 1704352 | frequency of the reference: f = ftw·125e6/2^32 (49.603 kHz) |
-| 0x190 | `lia_phase` | 14 u | RW | 0 | phase of x_ref / y_ref (16384 = 360°) |
+| 0x190 | `lia_phase` | 14 u | RW | 0 | phase of x_ref / y_ref (16384 = 360°), on the harmonic (after the multiplication by N+1) |
 | 0x194 | `ref_sw` | 2 u | RW | 0 | reference of x_ref / y_ref: 0 internal DDS, 1 DIO0_P, 2 IN1, 3 IN2 (ADPLL) |
 | 0x198 | `ref_hyst` | 13 u | RW | 40 | hysteresis of the IN1/IN2 comparator (up at x ≥ 0, down at x < −hyst) |
 | 0x19C | `pll_reset` | 1 | RW | 0 | ADPLL reset (since 2.0.0-rc4 a change of `ref_sw` also resets it for one clock) |
 | 0x1A0 | `pll_kp_sh` | 5 u | RW | 3 | kp = 2^−kp_sh |
 | 0x1A4 | `pll_ki_sh` | 5 u | RW | 8 | ki = 2^−ki_sh (critical: 2·kp_sh+2) |
 | 0x1A8 | `pll_phase_off` | 16 s | RW | −16384 | phase of the NCO at the rising edge (65536 = 360°) |
-| 0x1AC | `pll_lat_comp` | 10 u | RW | 152 | latency compensated, clk with 4 fractional bits (9.5 clk) |
+| 0x1AC | `pll_lat_comp` | 10 u | RW | 184 | latency compensated, clk with 4 fractional bits (11.5 clk; 152 = 9.5 clk up to 2.0.3) |
 | 0x1B0 | `pll_lock_thr` | 15 u | RW | 1024 | lock threshold of \|phase error\| (65536 = 360°) |
 | 0x1B4 | `pll_blank` | 8 u | RW | 32 | blanking of the reference after each change (clk) |
-| 0x1B8 | `pll_status` | 9 u | R | — | {loc_ext, out_ext, n_reacq[2:0], state[1:0] (0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK), ref_lost, locked}; loc_ext (bit 8): x_ref/y_ref follow the ADPLL (set at its first lock, cleared by rst / pll_reset / a change of ref_sw); out_ext (bit 7): out1/out2 too (loc_ext & ref_out_ext); locked = 269 (Output internal) / 397 (Output follows) |
+| 0x1B8 | `pll_status` | 9 u | R | — | {loc_ext, loc_ext, n_reacq[2:0], state[1:0] (0 MEAS, 1 DIV, 2 ALIGN, 3 TRACK), ref_lost, locked}; loc_ext (bit 8): the oscillators (out1/out2 and x_ref/y_ref) follow the ADPLL (set at its first lock, cleared by rst / pll_reset / a change of ref_sw); bit 7 = bit 8 since 2.1.0 (it was out_ext); locked = 397 |
 | 0x1BC | `pll_ftw` | 32 u | R | — | measured frequency: f = ftw·125e6/2^32 |
 | 0x1C0 | `pll_err` | 16 s | R | — | phase error of the last edge (65536 = 360°) |
 | 0x1C4 | `pll_period` | 24 u | R | — | measured period (clk) |
 | 0x1C8 | `x_ref` | 14 s | R | — | local oscillator in phase |
 | 0x1CC | `y_ref` | 14 s | R | — | local oscillator in quadrature |
-| 0x1D0 | `ref_out_ext` | 1 | RW | 0 | (2.0.0-rc3) 1: out1/out2 (cos_ref/sin_ref) follow the external reference after the lock; 0: always the internal DDS |
+| 0x1D0 | — | | | | hole, reads 0 (`ref_out_ext` of 2.0.0-rc3 .. 2.0.3, removed in 2.1.0) |
+| 0x1D4 | `lia_harm` | 5 u | RW | 0 | (2.1.0) N: x_ref / y_ref at (N+1)·f (0 fundamental .. 31 = ×32); the page shows N+1 (Harmonic) |
 
 Selectors that changed: scope (oscA_sw/oscB_sw) 14 `x_ref`, 15 `y_ref`, 16 binary external reference (±8191), 19 ADPLL
 error/4 (±8192 = ±180°), 20 ADPLL locked (±8191), 21 0; out1_sw/out2_sw 5 `x_ref`, 6 `y_ref`, 7 binary reference;

@@ -20,6 +20,12 @@
 //     stay on the internal DDS (status 269); 4b: ref_out_ext = 1: cos_ref follows IN1 (status 397).
 //  v2.0.0-rc4 (bug 7): 4c. locked on IN1 -> change to a source without signal (DIO0_P, then IN2): loc_ext and out_ext
 //     stay 0 (every clock), x_ref = cos_ref on the internal DDS, n_reacq 0; with ref_out_ext = 1 and = 0.
+//  v2.1.0: ref_out_ext removed (0x1D0 reads 0), new lia_harm (0x1D4, N): x_ref/y_ref at (N+1) f. pll_status bit 7 = bit 8
+//     (loc_ext; locked 397); out1/out2 always follow the ADPLL after the lock (old 4a removed); pll_lat_comp 184.
+//     7. harmonic: every clock hrm_phase == ((N+1)*acc)[31:18] of a model of the phase delayed 2 clk, cos/sin phase ==
+//     acc[31:18] delayed 2 (N = 0, 1, 2, 31; internal and ADPLL); period of x_ref = 2520/(N+1); x_ref == cos_ref,
+//     y_ref == sin_ref with N = 0; demodulation of a sine at 2f / 3f on in1: R = A*4095/2 with N = 1 / 2, ~0 with
+//     another N; Ext Trig ref. period stays on the fundamental (2520 clk) with N = 2.
 //  v2.0.0: 4b. with the external reference IN1 the output reference follows the ADPLL: cos_ref has the period of
 //     IN1, cos_ref = x_ref with lia_phase 0, out1 = cos_ref (mod_out1 8191), and its phase to IN1 does not move
 //     with lia_phase (only x_ref/y_ref move); sin_ref = cos_ref - 90 deg.
@@ -144,7 +150,7 @@ module lia_ref_tb;
     integer ntrig, last_trig, trig_per;
     integer ext_hi;    // clocks with loc_ext or out_ext = 1 while watched (4c)
     reg     ext_mon = 1'b0;
-    always @(posedge clk) if (ext_mon && (dut.i_lia_ref.loc_ext || dut.i_lia_ref.out_ext)) ext_hi = ext_hi + 1;
+    always @(posedge clk) if (ext_mon && (dut.i_lia_ref.loc_ext || dut.pll_status[7])) ext_hi = ext_hi + 1;
     reg trig_q = 1'b0;   // trigger_input holds the tick 7 clocks: rising edges
     always @(posedge clk) trig_q <= trigger;
     always @(posedge clk) if (trigger & ~trig_q) begin
@@ -152,7 +158,37 @@ module lia_ref_tb;
         last_trig = $time/8; ntrig = ntrig + 1;
     end
 
+    // ---- v2.1.0: model of the phases (harmonic), every clock while hmon ------------------------------
+    reg  [32-1:0] acc_d1 = 0, acc_d2 = 0;
+    reg  [ 6-1:0] m_tb = 1;
+    always @(posedge clk) begin acc_d1 <= dut.i_lia_ref.loc_acc; acc_d2 <= acc_d1; end
+    wire [32-1:0] prod_tb = acc_d2 * m_tb;
+    integer hbad, fbad_n, hn, xcross, xfirst, xlast;
+    reg     hmon = 1'b0;
+    reg signed [14-1:0] x_q = 0;
+    always @(posedge clk) begin
+        x_q <= dut.x_ref;
+        if (hmon) begin
+            hn = hn + 1;
+            if (dut.i_lia_ref.hrm_phase !== prod_tb[31:18])      hbad   = hbad + 1;
+            if (dut.i_lia_ref.fnd_phase !== acc_d2[31:18])       fbad_n = fbad_n + 1;
+            if (x_q < 0 && dut.x_ref >= 0) begin
+                if (xcross == 0) xfirst = $time/8;
+                xlast = $time/8; xcross = xcross + 1;
+            end
+        end
+    end
+    task hmon_run(input integer n);
+        begin
+            hbad = 0; fbad_n = 0; hn = 0; xcross = 0; xfirst = 0; xlast = 0;
+            hmon = 1'b1; waitclk(n); hmon = 1'b0;
+        end
+    endtask
+    function real xper;  input dummy; xper = (xcross > 1) ? 1.0*(xlast - xfirst)/(xcross - 1) : 0.0; endfunction
+
     reg [32-1:0] d, st, ftw;
+    integer kh, hN, R2;
+    real fh, Rr;
     integer X, Y;
     real ph, fexp, fm, d0, d1;
     integer k4;
@@ -169,10 +205,13 @@ module lia_ref_tb;
         expect_rd(20'h001A0, 32'd3,       "pll_kp_sh reset");
         expect_rd(20'h001A4, 32'd8,       "pll_ki_sh reset");
         expect_rd(20'h001A8, 32'hFFFFC000,"pll_phase_off reset (-16384, sign extended)");
-        expect_rd(20'h001AC, 32'd152,     "pll_lat_comp reset");
+        expect_rd(20'h001AC, 32'd184,     "pll_lat_comp reset (184 = 11.5 clk, v2.1.0)");
         expect_rd(20'h001B0, 32'd1024,    "pll_lock_thr reset");
         expect_rd(20'h001B4, 32'd32,      "pll_blank reset");
-        expect_rd(20'h001D0, 32'd0,       "ref_out_ext reset (0: output always internal)");
+        expect_rd(20'h001D4, 32'd0,       "lia_harm reset (0: fundamental)");
+        wr(20'h001D0, 32'd1); expect_rd(20'h001D0, 32'd0, "hole 0x1D0 (ref_out_ext removed in 2.1.0): reads 0 after a write");
+        wr(20'h001D4, 32'hFFFF_FFFF); expect_rd(20'h001D4, 32'd31, "lia_harm write/read (5 bits)");
+        wr(20'h001D4, 32'd0);
         expect_rd(20'h00058, 32'd0, "hole sg_amp1");
         expect_rd(20'h00070, 32'd0, "hole lpf_F3");
         expect_rd(20'h00090, 32'd0, "hole gen_mod_phase");
@@ -219,20 +258,18 @@ module lia_ref_tb;
 
         $display("== 3b. external reference IN1 selected, no signal on IN1 (v2.0.0-rc2)");
         f_in1 = 0.0;
-        wr(20'h001D0, 32'd1);          // ref_out_ext = 1 (worst case: the output may follow the ADPLL)
         wr(20'h00194, 32'd2);          // ref_sw = IN1, in1 = 0
         waitclk(30000);
         rd(20'h001B8, st);
         mon_start; waitclk(12600); mon = 1'b0;
         $display("  pll_status %0d, cos_ref max %0d min %0d, period %0.3f clk, out1 max %0d, x_ref != cos_ref %0d",
                  st, max_cos, min_cos, (nper>0) ? 1.0*period_sum/nper : 0.0, max_out1, diff_xc);
-        check("not locked, out_ext (bit 7) = 0, loc_ext (bit 8) = 0", st[0] == 1'b0 && st[7] == 1'b0 && st[8] == 1'b0);
+        check("not locked, bit 7 = 0, loc_ext (bit 8) = 0", st[0] == 1'b0 && st[7] == 1'b0 && st[8] == 1'b0);
         check("cos_ref on the internal DDS: period 2520 clk, +-4095 (no DC)", nper > 3 && (1.0*period_sum/nper) > 2519.5 &&
               (1.0*period_sum/nper) < 2520.5 && max_cos == 4095 && min_cos <= -4094);
         check("out1 modulated (mod_out1 8191), x_ref = cos_ref", max_out1 >= 4093 && diff_xc == 0);
 
-        $display("== 4. external reference IN1, sine 100 kHz, amplitude 4000, ref_out_ext = 0");
-        wr(20'h001D0, 32'd0);          // ref_out_ext = 0 (default)
+        $display("== 4. external reference IN1, sine 100 kHz, amplitude 4000");
         f_in1 = 100000.0;
         wr(20'h0004C, 32'd0);          // signal_sw = in1
         wr(20'h00194, 32'd2);          // ref_sw = IN1
@@ -240,7 +277,7 @@ module lia_ref_tb;
         rd(20'h001B8, st); rd(20'h001BC, ftw);
         fexp = 100000.0 * 4294967296.0 / 125e6; fm = ftw * 125e6 / 4294967296.0;
         $display("  pll_status %0d, pll_ftw %0d (expected %0.1f), f %0.3f Hz", st, ftw, fexp, fm);
-        check("ADPLL locked, x_ref on the ADPLL, output internal (status 269: loc_ext, TRACK, locked)", st == 269);
+        check("ADPLL locked, oscillators on the ADPLL (status 397: loc_ext x2, TRACK, locked)", st == 397);
         check("pll_ftw within 100 ppm", ftw > fexp*(1-1e-4) && ftw < fexp*(1+1e-4));
         rd(20'h001C4, d); $display("  pll_period %0d clk", d);
         check("pll_period 1250 clk", d >= 1249 && d <= 1251);
@@ -249,22 +286,14 @@ module lia_ref_tb;
         ph = $atan2(1.0*Y, 1.0*X) * 180.0 / 3.14159265358979;
         $display("  X = %0d  Y = %0d  (A*4095/2 = %0d), phase %0.2f deg", X, Y, 4000*4095/2, ph);
         check("X = A*4095/2 +- 2 %", X > 0.98*8190000 && X < 1.02*8190000);
-        check("|phase| < 1.5 deg (lat_comp 152)", ph < 1.5 && ph > -1.5);
+        check("|phase| < 1.5 deg (lat_comp 184)", ph < 1.5 && ph > -1.5);
         rd(20'h001C0, d); $display("  pll_err %0d (1/65536 cycle)", $signed(d));
 
-        $display("== 4a. ref_out_ext = 0: out1 / cos_ref stay on the internal DDS (v2.0.0-rc3)");
-        mon_start; waitclk(12600); mon = 1'b0;
-        $display("  cos_ref period %0.3f clk, x_ref != cos_ref in %0d samples, out1 max %0d",
-                 (nper>0) ? 1.0*period_sum/nper : 0.0, diff_xc, max_out1);
-        check("cos_ref on the internal DDS (period 2520 clk), out1 modulated", nper > 3 && (1.0*period_sum/nper) > 2519.5 &&
-              (1.0*period_sum/nper) < 2520.5 && max_out1 >= 4093);
-        check("x_ref on the ADPLL (differs from cos_ref)", diff_xc > 1000);
         wr(20'h0000C, 32'd8);  ntrig = 0; waitclk(6000);
-        check("Ext Trig ref. period = period of x_ref (1250 clk)", ntrig >= 3 && trig_per == 1250);
+        check("Ext Trig ref. period = period of the ADPLL (1250 clk)", ntrig >= 3 && trig_per == 1250);
         wr(20'h0000C, 32'd0);
 
-        $display("== 4b. output reference with the external reference IN1, ref_out_ext = 1 (v2.0.0)");
-        wr(20'h001D0, 32'd1);
+        $display("== 4b. output reference with the external reference IN1 (always since v2.1.0)");
         waitclk(100);
         rd(20'h001B8, st); $display("  pll_status %0d", st);
         check("status 397 (loc_ext, out_ext, TRACK, locked)", st == 397);
@@ -287,11 +316,10 @@ module lia_ref_tb;
 
         // 4c: change of source while locked (v2.0.0-rc4, bug 7)
         for (k4 = 0; k4 < 2; k4 = k4 + 1) begin
-            $display("== 4c.%0d locked on IN1, ref_out_ext = %0d -> %s without signal (v2.0.0-rc4)", k4, 1 - k4, k4 ? "IN2" : "DIO0_P");
-            wr(20'h001D0, 1 - k4);
+            $display("== 4c.%0d locked on IN1 -> %s without signal (v2.0.0-rc4)", k4, k4 ? "IN2" : "DIO0_P");
             wr(20'h00194, 32'd2);  waitclk(150000);          // (re)lock on IN1
             rd(20'h001B8, st);
-            check("locked on IN1 before the change", st[0] && st[8] && (st[7] == (k4 == 0)));
+            check("locked on IN1 before the change", st[0] && st[8] && st[7]);
             wr(20'h00194, k4 ? 32'd3 : 32'd1);                // IN2 (in2 = 0) / DIO0_P (pin 0): no signal
             waitclk(2);                                       // ref_sw written and sw_chg applied (bug 7: set again here)
             ext_hi = 0; ext_mon = 1'b1;
@@ -305,7 +333,6 @@ module lia_ref_tb;
             check("x_ref = cos_ref on the internal DDS (period 2520 clk)", diff_xc == 0 && nper > 3 &&
                   (1.0*period_sum/nper) > 2519.5 && (1.0*period_sum/nper) < 2520.5);
         end
-        wr(20'h001D0, 32'd1);
 
         $display("== 5. external reference DIO0_P, square 20 kHz");
         f_in1 = 0.0;
@@ -328,9 +355,62 @@ module lia_ref_tb;
         wr(20'h00194, 32'd0); wr(20'h0019C, 32'd1); waitclk(10);
         rd(20'h001BC, ftw); $display("  pll_ftw after reset %0d", ftw);
         rd(20'h001B8, st); check("ref_sw = 0: out_ext = 0, loc_ext = 0", st[7] == 1'b0 && st[8] == 1'b0);
-        wr(20'h001D0, 32'd0);
         check("pll_reset clears the ADPLL (ftw 0)", ftw == 0);
         wr(20'h0019C, 32'd0);
+
+        $display("== 7. harmonic of the demodulation (lia_harm, v2.1.0), internal reference 49.603 kHz");
+        wr(20'h00194, 32'd0); waitclk(100);
+        for (kh = 0; kh < 4; kh = kh + 1) begin
+            hN = (kh == 3) ? 31 : kh;
+            m_tb = hN + 1;
+            wr(20'h001D4, hN); waitclk(20);
+            mon_start; hmon_run(12600); mon = 1'b0;
+            $display("  N = %0d: %0d clocks, hrm_phase != model %0d, fnd_phase != model %0d, x_ref period %0.3f clk (2520/%0d = %0.3f), x != cos %0d, y != sin %0d",
+                     hN, hn, hbad, fbad_n, xper(0), hN + 1, 2520.0/(hN + 1), diff_xc, diff_ys);
+            check("hrm_phase = ((N+1)*acc)[31:18] and fnd_phase = acc[31:18] (2 clk) on every clock", hbad == 0 && fbad_n == 0 && hn == 12600);
+            check("x_ref period = 2520/(N+1) clk", xper(0) > 2520.0/(hN + 1) - 0.05 && xper(0) < 2520.0/(hN + 1) + 0.05);
+            check("cos_ref still at the fundamental (2520 clk)", nper > 3 && (1.0*period_sum/nper) > 2519.5 && (1.0*period_sum/nper) < 2520.5);
+            if (hN == 0) check("N = 0: x_ref == cos_ref, y_ref == sin_ref (every clock)", diff_xc == 0 && diff_ys == 0);
+            else         check("N > 0: x_ref differs from cos_ref", diff_xc > 1000);
+        end
+        $display("  Ext Trig ref. period with N = 2");
+        m_tb = 3; wr(20'h001D4, 32'd2);
+        wr(20'h0000C, 32'd8);  ntrig = 0; waitclk(12000);
+        check("Ext Trig 'reference period' = 2520 clk (fundamental) with N = 2", ntrig >= 3 && trig_per == 2520);
+        wr(20'h0000C, 32'd0);
+
+        // demodulation: in1 = A sin at (k+1) f of the DDS (exact frequency), signal_sw = in1
+        fh = 1704352.0 * 125e6 / 4294967296.0;
+        wr(20'h0004C, 32'd0);
+        for (kh = 1; kh < 3; kh = kh + 1) begin
+            f_in1 = (kh + 1) * fh;
+            for (hN = 0; hN < 3; hN = hN + 1) begin
+                m_tb = hN + 1; wr(20'h001D4, hN);
+                waitclk(200000);
+                rd(20'h000EC, d); X = s28(d); rd(20'h000F0, d); Y = s28(d);
+                Rr = $sqrt(1.0*X*X + 1.0*Y*Y);
+                $display("  in1 at %0df, N = %0d (x%0d): X = %0d Y = %0d R = %0.0f (A*4095/2 = %0d)", kh + 1, hN, hN + 1, X, Y, Rr, 4000*4095/2);
+                if (hN == kh) check("R = A*4095/2 +- 2 % on the harmonic", Rr > 0.98*8190000 && Rr < 1.02*8190000);
+                else          check("R < 2 % of A*4095/2 off the harmonic", Rr < 0.02*8190000);
+            end
+        end
+        f_in1 = 0.0;
+
+        $display("== 7b. harmonic with the external reference IN1 (100 kHz), model of the ADPLL phase");
+        f_in1 = 100000.0; wr(20'h00194, 32'd2); waitclk(150000);
+        for (kh = 0; kh < 3; kh = kh + 1) begin
+            hN = (kh == 2) ? 31 : kh;
+            m_tb = hN + 1; wr(20'h001D4, hN); waitclk(20);
+            rd(20'h001B8, st);
+            mon_start; hmon_run(12600); mon = 1'b0;
+            $display("  N = %0d: status %0d, hrm_phase != model %0d, fnd != model %0d, x_ref period %0.3f clk, x != cos %0d",
+                     hN, st, hbad, fbad_n, xper(0), diff_xc);
+            check("ADPLL locked, model of the phases on every clock", st == 397 && hbad == 0 && fbad_n == 0);
+            check("x_ref period = 1250/(N+1) clk", xper(0) > 1250.0/(hN + 1) - 0.1 && xper(0) < 1250.0/(hN + 1) + 0.1);
+            if (hN == 0) check("N = 0: x_ref == cos_ref, y_ref == sin_ref on the ADPLL", diff_xc == 0 && diff_ys == 0);
+        end
+        m_tb = 1; wr(20'h001D4, 32'd0);
+        f_in1 = 0.0; wr(20'h00194, 32'd0);
 
         if (errors == 0) $display("TB RESULT: PASS");
         else             $display("TB RESULT: FAIL (%0d errors)", errors);

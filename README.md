@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **2.0.3** (2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
+this repository). Current version: **2.1.0** (2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
 
 What changes with respect to `lock_in+pid_harmonic`:
 
@@ -10,18 +10,22 @@ What changes with respect to `lock_in+pid_harmonic`:
   `gen_mod_h.v`) is replaced by the DDS of `pruebas/DDS` (`nco32.v` + `DDS_mem.v`): f = ftw·125 MHz/2^32, steps of
   0.0291 Hz, 0 … 62.5 MHz. The page takes the frequency in Hz (also `49.6 kHz`, `1 MHz`, `100 mHz`) and shows the
   real one (`f real`, ftw and period).
-- **Three oscillators** (`fpga/prj/v0.94/rtl/lock/lia_ref.v`): (a) the output reference, `cos_ref` / `sin_ref`, added
-  to out1 / out2 with *Modulation* (`mod_out1` / `mod_out2`, as before); (b) the local oscillator in phase `x_ref`
-  (demodulation of X) and (c) in quadrature `y_ref` (Y), with a demodulation phase `lia_phase` (new).
-- **External reference.** (Output option, 2.0.0-rc3: by default out1/out2 stay on the internal DDS; "follows external
-  reference" makes them follow the ADPLL as described below.)
-- **External reference (details).** *Reference*: internal (the DDS), the DIO0_P pin (external trigger), IN1 or IN2 (comparator
+- **Three oscillators** (`fpga/prj/v0.94/rtl/lock/lia_ref.v`): (a) the output reference `cos_ref`, added
+  to out1 and out2 with *Modulation* (`mod_out1` / `mod_out2`; since 2.1.0 out2 also gets `cos_ref`, it was `sin_ref`);
+  (b) the local oscillator in phase `x_ref` (demodulation of X) and (c) in quadrature `y_ref` (Y), with a demodulation
+  phase `lia_phase` (new).
+- **Demodulation on a harmonic (2.1.0).** *Harmonic* (1 … 32, register `lia_harm` = Harmonic − 1): `x_ref` / `y_ref`
+  run at Harmonic × the reference frequency (the 32-bit phase is multiplied, then truncated), so X / Y demodulate the
+  component of the input at 2f, 3f… With Harmonic = 1, `x_ref` = `cos_ref` exactly (lia_phase 0).
+- **External reference.** *Reference*: internal (the DDS), the DIO0_P pin (external trigger), IN1 or IN2 (comparator
   with hysteresis). With an external one the ADPLL of `pruebas/DDS` (`adpll*.v`) locks to its rising edges and
   generates `x_ref` / `y_ref`; the page shows its state (LOCKED / NO REF / MEAS…, measured frequency, phase error).
-  The output reference (Modulation on out1 / out2) follows the external reference too: cos on out1, sin on out2, with a
+  The output reference (Modulation on out1 / out2) follows the external reference too (always since 2.1.0; the 2.0.x
+  *Output* option was removed): cos on out1 and out2, with a
   fixed phase to it (not moved by the demodulation phase), once the ADPLL has locked (until then everything stays on the
   internal DDS: no DC step on the outputs); without the reference it keeps the holdover frequency.
-- **Removed:** the harmonic demodulations F1, F2, F3 (`cos_1f/2f/3f`, their filters and gains).
+- **Removed:** the harmonic demodulations F1, F2, F3 (`cos_1f/2f/3f`, their filters and gains); X / Y can be set on a
+  harmonic instead (*Harmonic*).
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
   streaming, remote control (the addresses of the registers that remain are the same).
 
