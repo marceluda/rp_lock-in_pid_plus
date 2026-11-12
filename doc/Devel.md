@@ -1,6 +1,6 @@
 # Development: building and modifying the App
 
-How to build, modify, test and install `lock_in+pid_plus` v2.1.0 (branch `master`). The project is a copy of
+How to build, modify, test and install `lock_in+pid_plus` v2.2.0 (2.2.0-rc1, branch `master`). The project is a copy of
 `rp_lock-in_pid_h` (`lock_in+pid_harmonic` v2.3.30, its history and tags `v0.3`..`v2.3.30` are kept in this repository)
 with the lock-in reference replaced; build system, tools and tests are the ones of the base App plus the tests of the
 reference. The internal
@@ -330,6 +330,7 @@ After adding or changing a register: run the tool, rebuild FPGA + controller + t
 | `raw_trigger_sim.js` | `node test/raw_trigger_sim.js [index.html]` | the scope trigger level in Raw Mode (ADC counts): `[RAW TRIGGER]` block, Level field, Raw Mode button, Config → load, code checks of the page and of `src/` (v2.3.29, 45 checks; v2.3.30: half counts rounded as the controller and AUTO code checks, 53 checks) |
 | `lia_ref_tb.sv` | `test/lia_ref_sim.sh [work_dir]` (Vivado 2020.1 xsim) | the lock-in reference `lia_ref.v` inside `lock.v`: frequency of the DDS, `x_ref` = `cos_ref` with N = 0, ADPLL locked to IN1 / DIO0_P / IN2, change of source (2.0.0-rc4), harmonics N = 0, 1, 2, 31 against a model of the phase on every clock, R of a sine at (N+1)·f, −N·`pll_phase_off` with a reference on IN2 (case 7c, 2.1.0-rc2), 0x1D0 reads 0; prints `TB RESULT: PASS` |
 | `lia_ref_ui_sim.js` | `node test/lia_ref_ui_sim.js [index.html]` | the `[LIA REF]` block of the page: Frequency (units, ftw hi/lo, wheel), Demod. phase, ADPLL status text and warning, *Harmonic* (parse, apply, reject + restore, wheel limits 1 / 32, N+1 shown), Reset zoom with ref. period (95/95 in 2.1.0-rc1) |
+| `ramp_ui_sim.js` | `node test/ramp_ui_sim.js [index.html]` | the `[RAMP CALC]` / `[RAMP UI]` blocks of the page (2.2.0, 44 checks): cycle model of `gen_ramp.v` (period and value after the scan floor, triangle / sawtooth, both directions), f → step (nearest frequency, float32 steps, limits), amplitude / offset round trip and clamps, parsers, wheel targets (1/10/100/1000 Hz, minimum move), zoom → limits, UI flows (tabs, no drift on amplitude changes, sawtooth, Lock osc. screen on / zoom / follow / slow scan / capture / off) |
 | `trig_level_test.c` | `gcc -Wall -Werror -Isrc -o /tmp/trig_level_test test/trig_level_test.c src/fpga.c -lm && /tmp/trig_level_test` | `osc_fpga_cnv_cnt_to_trig_v()` is the inverse of `osc_fpga_cnv_v_to_cnt()` for every 14-bit level (real `src/fpga.c`, v2.3.29); levels with a fraction rounded as the page, Math.round (v2.3.30) |
 
 Run them from `lock_in+pid_plus/`. All exit with code 1 on failure. `--old` runs a check against the code of
@@ -342,9 +343,10 @@ versions: `lock_ctrl_sim` 45/45, `auto_set_c_sim` 44/44, `lock_capture_ui_sim` 7
 `plot_wheel_sim` 59 checks (v2.3.22); `ramp_mod_period_sim` 10 checks (v2.3.21); `minor_ui_sim` 7 checks (v2.3.18);
 `osc_presets_sim` 37 checks (v2.3.24). A full run of all the tests on 2.3.24 is **a confirmar** (not in this page's sources).
 This App, 2.1.0 (CHANGELOG rc1 / rc2): `lia_ref_sim` PASS (cases 7, 7b, 7c of the harmonic), `lock_bus_read_sim` PASS,
-`lia_ref_ui_sim` 95/95, `auto_set_c_sim` 64/64. `minor_ui_sim` and `trig_input_units_sim` **fail since 2.0.2** because
-their extraction of the page does not define `input_wrap` (a problem of the tests, not of the page; pending for
-devAgent).
+`lia_ref_ui_sim` 95/95, `auto_set_c_sim` 64/64. `minor_ui_sim` and `trig_input_units_sim` failed from 2.0.2 to 2.1.0
+(their extraction of the page did not define `input_wrap`); fixed in 2.2.0, they now take the real `input_wrap`.
+2.2.0-rc1 (CHANGELOG, `devAgent.md` 2026-11-12 15:57): all 15 node sims pass, `ramp_ui_sim` 44/44, also against
+the `index.html` of the package.
 
 The Python client `control_finn.py` was tested by devAgent against a fake HTTP server of the board (Lua argument
 order, `c/lock`/`c/osc`, 2.0 scope with trigger lock, a model of the C worker, `/data` that only answers a body
@@ -359,7 +361,7 @@ with `dummy_simulator` on a second board; reports in `reportes/lock-in_pid_h_loc
 From a package (`archive/*.tar.gz` or `.zip`), extracted **on the PC**:
 
 ```bash
-tar -xzf lock_in+pid_plus-2.1.0-<build>-devbuild.tar.gz
+tar -xzf lock_in+pid_plus-2.2.0-<build>-devbuild.tar.gz
 cd <extracted folder>                    # it has upload_app.sh and the folder lock_in+pid_plus/
 ./upload_app.sh [-w] [-p port_number] rp-XXXXXX.local
 #   -w              upload only the web interface (index.html, css, js)
@@ -399,7 +401,8 @@ Notes for Ecosystem 2.0 (`testAgent.md`):
   Revision: `REVISION` (default `devbuild`).
 - Package name: `lock_in+pid_plus-<VER>-<BUILD_NUMBER>-<REVISION>.{zip,tar.gz}` in `archive/`.
 - Branch `master`. Tags of this App: `v0.9.0`, `v0.9.1` (development builds), `v2.0.0-rc1` .. `rc4`, `v2.0.0`,
-  `v2.0.1` .. `v2.0.3`, `v2.1.0-rc1`, `v2.1.0-rc2` (`v2.1.0` when it passes the board test). The tags `v0.1` .. `v2.3.30`
+  `v2.0.1` .. `v2.0.3`, `v2.1.0-rc1` .. `rc3`, `v2.1.0`, `v2.2.0-rc1` (`v2.2.0` when it is approved). The tags `v0.1` .. `v2.3.30`
   without a suffix of the 0.x / 2.3.x series are the history of `lock_in+pid_harmonic` (the base App). Local repository
   only (no GitHub repository yet).
-- Packages of 2.1.0: `lock_in+pid_plus-2.1.0-9-devbuild` (rc1), `-11-devbuild` (rc2) in `archive/`.
+- Packages in `archive/`: 2.1.0 `lock_in+pid_plus-2.1.0-9-devbuild` (rc1), `-11-devbuild` (rc2), `-14-devbuild` (rc3);
+  2.2.0 `lock_in+pid_plus-2.2.0-15-devbuild` (rc1; same `fpga.bit.bin` as 2.1.0, only the web page changed).

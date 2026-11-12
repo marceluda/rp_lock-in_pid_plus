@@ -1,6 +1,6 @@
 # The App: instruments and specifications
 
-`lock_in+pid_plus` ("Lock-in+PID plus") **v2.1.0** for the Red Pitaya STEMlab 125-14,
+`lock_in+pid_plus` ("Lock-in+PID plus") **v2.2.0** (2.2.0-rc1) for the Red Pitaya STEMlab 125-14,
 Ecosystem 2.0 (tested on RedPitaya_OS 2.04-35). Branch `master`. It is `lock_in+pid_harmonic` v2.3.30 with a new
 lock-in reference (32-bit DDS set by frequency, external reference through an ADPLL, demodulation on a harmonic) and
 without the harmonic channels F1..F3; the other instruments are the ones of the base App (see the
@@ -38,7 +38,7 @@ with selectors, so that a measurement or a feedback loop is configured instead o
 | **Inputs / outputs** | Routing of 16 signals to the fast outputs OUT1/OUT2, with optional modulation added | `out1_sw`, `out2_sw`, `mod_out1`, `mod_out2` |
 | **Lock-in reference** | 32-bit DDS set by frequency (0.0291 Hz steps): output reference `cos_ref`/`sin_ref` and local oscillators `x_ref`/`y_ref` at the fundamental or at a harmonic (×1 … ×32) with a demodulation phase; or an external reference (DIO0_P, IN1, IN2) followed by an ADPLL | `lia_ftw`, `lia_phase`, `lia_harm`, `ref_sw`, `pll_*` |
 | **Lock-in amplifier** | Demodulation of one input with `x_ref` (X) and `y_ref` (Y), 1st/2nd order low-pass filter and gain | `signal_sw`, `lpf_F0`, `sg_amp0` |
-| **Ramp generator** | Triangle or sawtooth scan on two outputs with a fixed ratio (A and B) | `ramp_*` |
+| **Ramp generator** | Triangle or sawtooth scan on two outputs with a fixed ratio (A and B); set from the page by period or by frequency, amplitude and offset (2.2.0) | `ramp_*` |
 | **Two PIDs** | PID A and PID B, wide range of gains and time constants, integrator saturation, freeze and reset | `pidA_*`, `pidB_*`, `error_sw`, `error_offset` |
 | **Lock control** | Automatic transition from scan (open loop) to lock (closed loop) at a time, a level or immediately, executed by the FPGA in one clock | `lock_control`, `lock_status`, `lock_trig_*` |
 | **Re-lock / step response** | Out-of-lock detection; a step added to the control signals to measure the loop response | `rl_*`, `sf_*` |
@@ -179,18 +179,33 @@ configuration `lock_mode`).
 
 ## Ramp generator (scan)
 
-`lock/gen_ramp.v`.
+`lock/gen_ramp.v`. The ramp is the same as in the base App; 2.2.0 only adds ways of setting it from the web page
+(tabs *period* / *freq*, *Lock osc. screen*: [Usage.md](Usage.md#ramp-controller)). The relations below are those of
+CHANGELOG v2.2.0, checked against a cycle model of `gen_ramp.v` (`test/ramp_ui_sim.js`) and on the RTL
+(`test/ramp_mod_period_sim.sh`); in the page they are the `[RAMP CALC]` block of `index.html` (l. 3537-3742).
 
 | Item | Value |
 |---|---|
-| Shape | triangle (`ramp_sawtooth` = 0) or sawtooth (1); starting direction / direction of the sawtooth with `ramp_direction` |
-| Limits | `ramp_low_lim` .. `ramp_hig_lim`, −8192..8191 (±1 V); default ±5000 (±610 mV) |
-| Step | one count every `ramp_step + 1` ticks |
-| Period | T = (hig − low) · (`ramp_step` + 1) · 8 ns · (2 − sawtooth); e.g. ±5000, `ramp_step` = 400 triangle → 64.16 ms (test configurations, seen on the board, [panel](Usage.md#ramp-controller)); `ramp_step` = 187499 triangle → 30.00 s ([slow scans](Usage.md#slow-scans)) |
+| Shape | triangle (`ramp_sawtooth` = 0) or sawtooth (1); starting direction / direction of the sawtooth with `ramp_direction` (sawtooth, direction 1: rises from low and jumps back to low; 0: jumps from low to high and falls to low) |
+| Limits | `ramp_low_lim` .. `ramp_hig_lim`, −8192..8191 (±1 V, 8192 counts = 1 V); default ±5000 (±610 mV) |
+| Step | the output moves one count every `ramp_step + 1` clock cycles of 8 ns (`gen_ramp.v` l. 104-105: `go` when the counter reaches `ramp_step`; step 0: every cycle) |
+| Steps per period N | triangle **N = 2 · (hig − low)**; sawtooth **N = (hig − low) + 1** (the jump back is one step). One period goes from scan floor to scan floor |
+| Period, frequency | **T = N · (`ramp_step` + 1) · 8 ns**, **f = 125 MHz / (N · (`ramp_step` + 1))**. E.g. ±5000, `ramp_step` = 400, triangle → 64.16 ms (test configurations, [panel](Usage.md#ramp-controller)); `ramp_step` = 187499 triangle → 30.00 s ([slow scans](Usage.md#slow-scans)); Amp. 8000 triangle, step 77 → 100.1603 Hz (board test 2.2.0-rc1) |
+| Frequency range | from 125 MHz / (N · 2³¹) (largest step used by the page) to 125 MHz / N (step 0): for ±5000 (N = 20000, triangle) 2.9 µHz … 6.25 kHz. The resolution is that of the integer step: coarse near step 0 (e.g. Amp. 8000: 7812.5, 3906, 2604 Hz for steps 0, 1, 2) |
+| Amplitude, offset (tab *freq*) | Amp. p-p = hig − low (counts; mVpp = Amp · 1000 / 8192); Offset = floor((hig + low) / 2). Inverse: low = Offset − floor(Amp / 2), hig = low + Amp (exact round trip, odd amplitudes too) (`rampAmpOffOf()` / `rampLimsOf()`, `index.html` l. 3584-3592) |
+| `ramp_step` as a parameter | the C controller keeps it as a float32 (`src/main.c` l. 372) and `lock.c` writes `(int)value` (l. 285): above 2²⁴ only the integers of a float32 reach the register (2, 4 … 128 apart). The *freq* tab only uses such steps, at most 2³¹ − 128 = 2147483520 (`ramp_step_max`, `index.html` l. 3549). The register itself is 32 bits (`lock.v` l. 61) |
 | Second output | `ramp_B = ramp_A · ramp_B_factor / 4096` (factor −4096..4096 in the UI, i.e. −1..1) |
-| Triggers | "Scan floor" (low limit reached) and "Scan ceil" (high limit), for the scope and for the time trigger of the lock |
+| Triggers | "Scan floor" (low limit reached) and "Scan ceil" (high limit), for the scope and for the time trigger of the lock (`gen_ramp.v` l. 173-174) |
 | Enable | runs while `ramp_enable` (Ramp panel, "Scan enable" checkbox) **and** the ramp enable of the lock control ("Scan enable" button) are on; `ramp_reset` holds it at 0 |
 | Digital output | ramp direction on DIO6_N |
+
+Web page tools of the ramp (2.2.0; details in [Usage.md](Usage.md#ramp-controller)):
+
+| Tool | What it does |
+|---|---|
+| Tab *period* | `ramp_step`, hig / low limits in machine units (wheel ±1, SHIFT ×10, CTRL ×100, both ×1000); τ / f shown below |
+| Tab *freq* | **Frequency** (Hz, or `2.5 kHz`, `500 mHz`, `1e3`): the step of the nearest reachable frequency; wheel ±1 / 10 / 100 / 1000 Hz (none / SHIFT / CTRL / both) from the nominal frequency, or one step of the register where the step can not move that little. **Amp. p-p**, **Offset**: counts or `mV` / `V`; changing the amplitude (or the waveform) keeps the nominal frequency |
+| *Lock osc. screen* | scope on Scan floor (External, Normal), window of one ramp period (0.98 T for T ≥ 1.5 s); a time zoom of the plot sets new ramp limits (the zone zoomed) at the same frequency. Not saved in the configs |
 
 ## Error signal and PIDs
 

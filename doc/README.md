@@ -1,14 +1,18 @@
 # RP Lock-in+PID plus — documentation
 
-Documentation of `lock_in+pid_plus` **v2.1.0** (branch `master`, Ecosystem 2.0, FPGA built with
-Vivado 2020.1). Back to the [project README](../README.md) · [CHANGELOG](../CHANGELOG.md).
+Documentation of `lock_in+pid_plus` **v2.2.0** (2.2.0-rc1, branch `master`, Ecosystem 2.0, FPGA built with
+Vivado 2020.1; the FPGA is the one of 2.1.0, 2.2.0 changes only the web page). Back to the [project README](../README.md) · [CHANGELOG](../CHANGELOG.md).
 
 The App is `lock_in+pid_harmonic` v2.3.30 with a new lock-in reference (32-bit DDS by frequency, external reference
 through an ADPLL, demodulation on a harmonic ×1 … ×32) and without F1..F3. The lock-in reference is described in
 [App.md](App.md#lock-in-reference), [Usage.md](Usage.md#lock-in-reference), [FPGA.md](FPGA.md#lock-in-reference-lock_inpid_plus)
 and [Remote.md](Remote.md#lock-in-reference-frequency-harmonic-external-reference); the other instruments work as in
 the base App, and some screenshots of `.Usage/` were taken with it (`lock_in+pid_harmonic` v2.3.24; the panels are the
-same except *Lock-in modules*).
+same except *Lock-in modules* and *Ramp Controller*).
+
+New in 2.2.0: the *Ramp Controller* of the web page sets the ramp by period or by frequency / amplitude / offset, and
+*Lock osc. screen* turns a time zoom of the scope into new ramp limits: [Usage.md](Usage.md#ramp-controller),
+formulas in [App.md](App.md#ramp-generator-scan).
 
 | Document | Contents |
 |---|---|

@@ -1,6 +1,6 @@
 # Remote control
 
-How to control `lock_in+pid_plus` **v2.1.0** (branch `master`) from a program, without the web page. The registers are
+How to control `lock_in+pid_plus` **v2.2.0** (2.2.0-rc1, branch `master`; nothing of the remote control changed since 2.1.0) from a program, without the web page. The registers are
 described in [FPGA.md](FPGA.md); the meaning of each instrument in [App.md](App.md).
 
 - [Options](#options)
@@ -438,9 +438,32 @@ rp.set_manual(ramp=True, pidA=False, pidB=False)          # "Scan enable": the r
 print(rp.get_pid('A'), rp.get_ramp(), rp.lock_status())
 ```
 
-Ramp period: `T = (high − low) · (step + 1) · 8 ns · (2 − sawtooth)` ([FPGA.md](FPGA.md#ramp-scan)). With
+Ramp period: `T = N · (step + 1) · 8 ns`, N = 2·(high − low) (triangle) or (high − low) + 1 (sawtooth)
+([FPGA.md](FPGA.md#ramp-scan); up to 2.1.0 this page had the sawtooth one step short). With
 `step=100, ±4000` (the ramp of `example_usage.py` before v2.3.17) the period is 12.9 ms, shorter than a
 16.58 ms time trigger, which then never fires.
+
+`control_finn.py` has no helper to set the ramp by frequency (the *freq* tab of 2.2.0 is only in the web page). The
+same computation, with the formulas of [App.md](App.md#ramp-generator-scan):
+
+```python
+def ramp_by_freq(rp, f_hz, amp, off=0, sawtooth=False, **kw):
+    """Ramp of amplitude amp (counts, hig - low) around off (counts) at the nearest frequency to f_hz."""
+    low = int(off) - int(amp) // 2           # as the freq tab: low = off - floor(amp/2), high = low + amp
+    high = low + int(amp)
+    assert -8192 <= low < high <= 8191
+    n = (high - low + 1) if sawtooth else 2 * (high - low)   # steps per period
+    step = max(0, round(125e6 / (n * f_hz) - 1))
+    f_real = 125e6 / (n * (step + 1))
+    rp.set_ramp(step=step, low=low, high=high, sawtooth=sawtooth, **kw)
+    return step, f_real
+
+print(ramp_by_freq(rp, 100, 8000, enable=True))   # (77, 100.16...) as the web page (board test 2.2.0-rc1)
+```
+
+`round()` takes the nearest step, not exactly the nearest frequency as the page does (`rampStepForFreq()` compares the
+two neighbouring steps); the difference is at most one step. Written through `/lock` the register takes any 32-bit
+step; the web page only uses float32 integers (see [App.md](App.md#ramp-generator-scan)).
 
 ### Close and check a lock
 

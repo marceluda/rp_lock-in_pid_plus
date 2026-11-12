@@ -1,6 +1,6 @@
 # Internal structure
 
-How `lock_in+pid_plus` v2.1.0 (branch `master`) is built: the three layers (web page, server, FPGA), how they talk, and
+How `lock_in+pid_plus` v2.2.0 (2.2.0-rc1, branch `master`) is built: the three layers (web page, server, FPGA), how they talk, and
 how the instruments are connected inside the FPGA. Registers: [FPGA.md](FPGA.md). Specifications:
 [App.md](App.md). Source tree and build: [Devel.md](Devel.md).
 
@@ -84,6 +84,14 @@ travel as two 16-bit parameters (`lock_lia_ftw_hi` / `_lo`, `lock_pll_ftw_hi` / 
 (`liaFtwOf()`, `liaFreqApply()`); the *Harmonic* field shows `lock_lia_harm` + 1 and sends the value − 1
 (`liaHarmApply()`). Keys of older versions are dropped when a config or a saved page state is loaded
 (`obsolete_param_keys` in `loadParams()`: `lock_ref_out_ext` since 2.1.0), so configs of 2.0.x load without errors.
+
+Ramp Controller (2.2.0, page only): the tabs *period* / *freq* and *Lock osc. screen* are the `[RAMP CALC]` (pure
+functions: period, frequency, f → step, amplitude / offset ↔ limits, zoom → limits; also run by `test/ramp_ui_sim.js`)
+and `[RAMP UI]` blocks of `index.html` (l. 3537-4031). They only write the existing parameters `lock_ramp_step`,
+`lock_ramp_low_lim`, `lock_ramp_hig_lim` (one POST) and, for *Lock osc. screen*, the scope parameters `trig_source`,
+`trig_mode`, `lock_trig_sw` and the time window (`xmin` / `xmax`), as *Reset zoom* does. Their state (active tab in
+`localStorage` key `lock_in_pid_plus_ramp_tab`; `ramp_ls`, `ramp_f_nominal`) is not part of the parameters nor of the
+configs. No change in the controller nor in the FPGA ([Usage.md](Usage.md#ramp-controller)).
 
 ## Server ↔ FPGA: the C controller
 

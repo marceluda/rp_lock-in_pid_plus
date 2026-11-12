@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **2.2.0** (2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
+this repository). Current version: **2.2.0** (release candidate 2.2.0-rc1, package `archive/lock_in+pid_plus-2.2.0-15-devbuild`; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
 
 What changes with respect to `lock_in+pid_harmonic`:
 
@@ -32,17 +32,22 @@ What changes with respect to `lock_in+pid_harmonic`:
   harmonic instead (*Harmonic*).
 - **Web page:** mouse wheel over *Frequency* (±1 Hz, SHIFT ×10, CTRL ×100, both ×1000), *Demod. phase* (wraps at
   360°) and *Harmonic* (1 … 32), as over the other number fields.
-- **Ramp Controller (2.2.0, web page only).** Two tabs, only the active one editable: *period* (Ramp period in clock
-  ticks, hig / low lim in counts, as before) and *freq* (*Frequency* in Hz with units, set to the nearest one the
-  integer step allows; *Amp. p-p* and *Offset* in counts, also `500 mV`; changing the amplitude keeps the frequency).
-  *Lock osc. screen*: the scope triggers on the scan floor with a window of one ramp period, and a time zoom of the
-  plot (SHIFT + wheel, box selection, X± buttons) sets the ramp limits to the zone zoomed at the same frequency.
-  The four checkboxes are in two columns.
+- **Ramp Controller (2.2.0, web page only; same FPGA and controller as 2.1.0).** Two tabs, only the active one
+  editable, reloaded from the board when chosen: *period* (Ramp period in clock ticks, hig / low lim in counts, as
+  before) and *freq* (*Frequency* in Hz with units, set to the nearest one the integer step allows,
+  f = 125 MHz / (N·(step+1)); wheel ±1 / 10 / 100 / 1000 Hz; *Amp. p-p* and *Offset* in counts, also `500 mV`;
+  changing the amplitude or the waveform keeps the frequency). *Lock osc. screen*: the scope triggers on the scan
+  floor with a window of one ramp period, and a time zoom of the plot (SHIFT + wheel, box selection, X± buttons)
+  sets the ramp limits to the zone zoomed at the same frequency (also with slow scans, ≥ 1.5 s). The four
+  checkboxes are in two columns. See [Usage.md](doc/Usage.md#ramp-controller) and
+  [App.md](doc/App.md#ramp-generator-scan).
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
   streaming, remote control (the addresses of the registers that remain are the same; `control_finn.py` adds
   `set_freq_hz()`, `set_reference()`, `get_pll()`, `set_harmonic()`).
 
 ![Lock-in reference panel of lock_in+pid_plus 2.1.0 (Frequency 20 kHz, internal reference, Harmonic 1)](.README/lockin_reference_panel_v2.1.0.png)
+
+![Ramp Controller of 2.2.0: tab freq and Lock osc. screen after a box zoom (100 Hz triangle on the scope)](.README/ramp_controller_lock_osc_screen_v2.2.0.jpg)
 
 Documentation of this App: [doc/](doc/README.md) — the reference in [App.md](doc/App.md#lock-in-reference),
 [Usage.md](doc/Usage.md#lock-in-reference), [FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus) and

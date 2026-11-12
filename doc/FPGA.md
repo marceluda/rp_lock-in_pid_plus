@@ -239,8 +239,12 @@ with blank 32), P ≥ ~16 clk.
 | `0x0B8` | 46 | `ramp_sawtooth` | RW | 1 | u | 0..1 | 0 | 1 = sawtooth, 0 = triangle. |
 | `0x0BC` | 47 | `ramp_B_factor` | RW | 14 | s | -4096..4096 (RTL: -8192..8191) | 4096 | Ratio `ramp_B / ramp_A`, 4096 = 1. |
 
-Ramp period: `T = (ramp_hig_lim − ramp_low_lim) · (ramp_step + 1) · 8 ns · (2 − ramp_sawtooth)`
-(`index.html` l. 1920, consistent with `gen_ramp.v`).
+Ramp period: `T = N · (ramp_step + 1) · 8 ns`, `f = 125 MHz / (N · (ramp_step + 1))`, with N = 2 · (ramp_hig_lim −
+ramp_low_lim) for the triangle and N = (ramp_hig_lim − ramp_low_lim) + 1 for the sawtooth (the jump back is one step)
+(CHANGELOG v2.2.0, `gen_ramp.v` l. 104-105; `rampPeriodCycles()` in `index.html` l. 3371). Up to 2.1.0 the page and
+this page used `(hig − low) · (step + 1) · 8 ns · (2 − sawtooth)`, one step short for the sawtooth. Since 2.2.0 the web
+page can also set the ramp by frequency, amplitude and offset ([App.md](App.md#ramp-generator-scan)); the registers
+are the same.
 
 ### Inputs, outputs and monitor values
 

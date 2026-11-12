@@ -1,6 +1,6 @@
 # Using the App from the web interface
 
-How to use `lock_in+pid_plus` **v2.1.0** from the browser, panel by panel, and the usual procedures:
+How to use `lock_in+pid_plus` **v2.2.0** (2.2.0-rc1) from the browser, panel by panel, and the usual procedures:
 scan, see a peak, get an error signal with the lock-in, close a lock and check it. Technical data of each
 instrument is in [App.md](App.md); registers in [FPGA.md](FPGA.md).
 
@@ -8,7 +8,8 @@ instrument is in [App.md](App.md); registers in [FPGA.md](FPGA.md).
 - [Layout of the page](#layout-of-the-page)
 - [Panels](#panels)
   - [Toolbar](#toolbar) · [Oscilloscope](#oscilloscope) · [Outputs](#outputs) ·
-    [Lock-in modules](#lock-in-modules) ([Lock-in reference](#lock-in-reference)) · [Ramp Controller](#ramp-controller) ·
+    [Lock-in modules](#lock-in-modules) ([Lock-in reference](#lock-in-reference)) · [Ramp Controller](#ramp-controller)
+    ([Tabs period and freq](#tabs-period-and-freq), [Lock osc. screen](#lock-osc-screen)) ·
     [PIDs modules](#pids-modules) · [Lock Control](#lock-control) · [Streaming](#streaming) ·
     [Right panels and displays](#right-panels-and-displays) · [Slow scans](#slow-scans)
 - [Typing values with units](#typing-values-with-units)
@@ -23,10 +24,12 @@ instrument is in [App.md](App.md); registers in [FPGA.md](FPGA.md).
 - [Known limitations of the interface](#known-limitations-of-the-interface)
 
 The screenshots of the *Lock-in reference* panel and of the harmonic were taken on RP2 (RedPitaya_OS 2.04-35) with
-`lock_in+pid_plus` 2.1.0-rc1 (`reportes/lock-in_pid_plus/2026-11-12_1203_v210rc1.md`). **The other screenshots are of
+`lock_in+pid_plus` 2.1.0-rc1 (`reportes/lock-in_pid_plus/2026-11-12_1203_v210rc1.md`), and those of the *Ramp
+Controller* tabs and *Lock osc. screen* with 2.2.0-rc1 (`reportes/lock-in_pid_plus/2026-11-12_1600_v220rc1.md`). **The other screenshots are of
 the base App** `lock_in+pid_harmonic` v2.3.24 (the panels, the lock captures, the GIF and the Config dialog) and
 v2.3.14-v2.3.17 (the two Time trigger fields, the config load window, the Choose from graph warning and the Restart
-dialog): those panels are the same in this App, except the title ("Harmonic lock-in+PID"), the *Harmonic Lock-in*
+dialog): those panels are the same in this App, except the *Ramp Controller* (tabs and *Lock osc. screen* since
+2.2.0, see its own screenshots), the title ("Harmonic lock-in+PID"), the *Harmonic Lock-in*
 display (here *Lock-in*, without F1..F3) and the Ext Trig label "harmonic mod." (here "ref. period"). They were taken
 against a simulated peak made by `dummy_simulator` on a second board, with the test configurations
 `test_files/lock_in+pid_harmonic__lock_mode.json` / `__scan_mode.json` (Apps root); the one of this App is
@@ -65,7 +68,7 @@ the last value comes back (up to v2.3.15 an emptied field sent 0).
 |---|---|
 | Autoscale | Rescales the **Y axis** to the data on screen, only in the page. Does not end a lock capture. |
 | Reset zoom, zoom in/out, pan | Plot navigation. A zoom selects the time window of the acquisition (the decimation is chosen from it). Reset zoom (v2.3.21) sets the window from t = 0 to one period of the ramp (Ext Trig = Scan floor / Scan ceil), one period of the reference (Ext Trig = ref. period: 2³²/ftw clock cycles, with the ftw of the internal DDS or, once the ADPLL has locked, the measured one) or one whole memory at the current decimation (otherwise); for periods of 1.5 s or more (v2.3.23) the window is 0 … 0.98 × the period, so that every scan is acquired ([Slow scans](#slow-scans)); and Y to −1 … 1 V (raw mode −8192 … 8192); during a lock capture it first ends it, as AUTO, and uses the restored Ext Trig. The Raw Mode button rescales Y the same way. |
-| Mouse wheel on the plot (v2.3.22) | Zoom centred on the mouse, 1.5× per step. **No key:** both axes (time and the two Y axes). **SHIFT** held: time axis only (the cursor becomes a horizontal double arrow ↔). **ALT** held: Y axes only (vertical double arrow ↕; in raw mode the Y range is in counts). The time window is sent to the controller once the wheel stops (250 ms), which chooses the decimation as for any zoom; it stays between 20 ns and 68.7 s (one memory at the largest decimation). The Y zoom is only in the page (range 1/2048 … 1000 × full scale). During a lock capture (Capture Lock) the wheel zoom is only in the page and does not touch the scope; ending the capture restores the window saved before it. The wheel on the number fields is not affected (SHIFT ×10, CTRL ×100). |
+| Mouse wheel on the plot (v2.3.22) | Zoom centred on the mouse, 1.5× per step. **No key:** both axes (time and the two Y axes). **SHIFT** held: time axis only (the cursor becomes a horizontal double arrow ↔). **ALT** held: Y axes only (vertical double arrow ↕; in raw mode the Y range is in counts). The time window is sent to the controller once the wheel stops (250 ms), which chooses the decimation as for any zoom; it stays between 20 ns and 68.7 s (one memory at the largest decimation). The Y zoom is only in the page (range 1/2048 … 1000 × full scale). During a lock capture (Capture Lock) the wheel zoom is only in the page and does not touch the scope; ending the capture restores the window saved before it. The wheel on the number fields is not affected (SHIFT ×10, CTRL ×100). With *Lock osc. screen* on (2.2.0) the wheel without keys zooms Y only and the time zoom (SHIFT, box, X±) changes the ramp limits instead ([Lock osc. screen](#lock-osc-screen)). |
 | Channel 1 / Channel 2 | Show or hide each channel. |
 | Stop | Stops the acquisition. |
 | Save Data | Plot data as Python/Numpy, Matlab/Octave or CSV ([Saving data](#saving-data)). |
@@ -176,17 +179,157 @@ at the multipliers. Configs saved with 2.0.x keep their value (152 = 9.5 clk): w
 
 ### Ramp Controller
 
-![Ramp Controller panel](.Usage/panel_ramp_controller.jpg)
+Since **2.2.0** the panel has two tabs, *period* and *freq*, and a *Lock osc. screen* option (web page only: the
+ramp of the FPGA, `gen_ramp.v`, and its registers are the same as before; CHANGELOG v2.2.0). The relation between
+the registers and the physical ramp (period, frequency, amplitude, offset) is in
+[App.md](App.md#ramp-generator-scan).
 
-- **Ramp period** (`ramp_step`: ticks per step − 1; below, the resulting period τ and frequency f),
-  **Ramp hig lim**, **Ramp low lim** (in counts, with the value in mV below), **Ramp B factor**
-  (4096 = 1: ratio of Ramp B to Ramp A). The amplitude (mVpp) and centre (mVdc) are shown below.
-- **Scan reset** (hold at 0), **Scan enable** (the ramp runs; the *Scan enable* button of Lock Control
-  must also be on), **Scan direction**, **Sawtooth** (otherwise triangle).
+![Ramp Controller, tab freq opened: values read from the board (5.073 Hz, Amp. p-p 11089, Offset −455)](.Usage/panel_ramp_controller_tab_freq.jpg)
 
-In the screenshot (`__scan_mode.json`, OscA = Ramp A, OscB = in1): ±5000 counts (±610 mV, 1221 mVpp), period 400,
-triangle (Sawtooth unchecked) → τ = 64.16 ms, f = 15.59 Hz; the two peaks of in1 are seen on the way up and on
-the way down. The noise of in1 is that of the configuration, which disables the anti-aliasing filters.
+Layout of the panel (top to bottom, `index.html` l. 8551-8720):
+
+- the tabs **period | freq** and the fields of the active tab;
+- **Ramp B factor** (4096 = 1: ratio of Ramp B to Ramp A; outside the tabs, as before);
+- **Lock osc. screen** (checkbox, between two separators, with a short status text below);
+- the amplitude (mVpp) and centre (mVdc) of the ramp;
+- the four checkboxes in **two columns**: *Scan reset* / *Scan enable* on the left, *Scan direction* / *Sawtooth* on
+  the right. *Scan reset* holds the ramp at 0; *Scan enable* runs it (the *Scan enable* button of Lock Control must
+  also be on); *Scan direction* is the starting direction (triangle) or the direction of the sawtooth; *Sawtooth*
+  unchecked = triangle.
+
+#### Tabs period and freq
+
+Only the active tab is visible, so there is only one way of editing the ramp at a time. Clicking the other tab
+first applies the edit in progress (as leaving the field) and then **loads the fields of the new tab from the
+parameters of the board** (including changes made by another client or a config load); `rampTabSet()`,
+`index.html` l. 3767. The last tab used is kept in the browser (`localStorage`, key `lock_in_pid_plus_ramp_tab`)
+and comes back after a reload.
+
+**Tab period** (as up to 2.1.0):
+
+- **Ramp period** (`ramp_step`: clock ticks per step − 1), **Ramp hig lim**, **Ramp low lim** (counts). Mouse wheel
+  ±1, SHIFT ×10, CTRL ×100, both ×1000. Below each field: τ and f of the ramp, and the limits in mV.
+- Since 2.2.0 the τ / f text uses the exact period of the sawtooth ((hig − low) + 1 steps; before it was one step
+  short).
+
+**Tab freq**:
+
+| Field | Units | What it does |
+|---|---|---|
+| **Frequency** | Hz, or with units: `2.5 kHz`, `10 Hz`, `500 mHz`, `1e3`, `1.5M` (`parseRampFreq()`, l. 3620; `abc`, `-5` are rejected) | Enter (or leaving the field) sets the `ramp_step` whose frequency is the **nearest one** to the value typed, for the current amplitude and waveform (`rampStepForFreq()`, l. 3572). The field then shows the **real** frequency; the text below shows f, τ, the step, the waveform and, if it differs, the value set ("set 100.0000 Hz"). |
+| **Amp. p-p** | counts (8192 = 1 V), or `500 mV`, `0.5 V` (`parseRampCounts()`, l. 3611) | Peak-to-peak amplitude = hig − low. Changing it **keeps the frequency** set by the user: the step is recomputed. Text below: mVpp and the two limits in mV. |
+| **Offset** | counts, or `mV` / `V` | Centre of the ramp, floor((hig + low)/2). Changing it does not change the frequency. Text below: mVdc. |
+
+- Step, low and high limits go to the board in one POST.
+- If the amplitude does not fit with the offset (limits −8192 … 8191), the amplitude is reduced (editing the
+  Offset, the offset is limited for the amplitude). Example (test report): Offset 4802, Amp. p-p 8000 → 6778.
+- **Mouse wheel on Frequency**: ±1 Hz, SHIFT ±10 Hz, CTRL ±100 Hz, both ±1000 Hz, counted from the **nominal**
+  frequency (the one set by the user, not the rounded real one: no drift). Where the integer step can not move
+  that little (high frequencies, large amplitudes), or f − 1 Hz would be ≤ 0, the wheel moves the register by
+  **one step** in the direction asked (the minimum move of the instrument; it never stays still), and the real
+  frequency becomes the new nominal one. At step 0 (the highest frequency for that amplitude) it does not move
+  further (`rampFreqWheelTarget()`, l. 3648).
+- **Mouse wheel on Amp. p-p / Offset**: ±1, SHIFT ×10, CTRL ×100, both ×1000 counts.
+- **Sawtooth** checked or unchecked while the *freq* tab is active (or *Lock osc. screen* is on): the frequency is
+  kept and the step is recomputed for the new number of steps (`rampSawtoothKeep()`, l. 3885). With the *period* tab
+  active the step is kept, so the frequency changes (triangle → sawtooth roughly doubles it).
+
+Examples measured on the board (Amp. p-p 8000, Offset 0, triangle; report `2026-11-12_1600_v220rc1`):
+
+| Typed | Step | Real frequency |
+|---|---|---|
+| `100` | 77 | 100.1603 Hz (text "set 100.0000 Hz") |
+| `2.5 kHz` | 2 | 2604.167 Hz |
+| `500 mHz` | 15624 | 0.5 Hz exactly |
+| `1e3` | 7 | 976.56 Hz |
+
+From 100 Hz, changing *Amp. p-p* to 6000 / 1000 / `500 mV` gave steps 103 / 624 / 152 and 100.16 / 100.000 /
+99.73 Hz; ~280 consecutive amplitude changes left the frequency at 99.8-100.0 Hz (nominal 100 Hz). The resolution
+of the frequency depends on the step: f = 125 MHz / (N · (step + 1)), so near step 0 the reachable frequencies are
+far apart (e.g. 2604 → 3906 → 7812 Hz for steps 2, 1, 0 with Amp. 8000).
+
+#### Lock osc. screen
+
+A checkbox below *Ramp B factor* (off by default) that locks the scope screen to **one period of the ramp** and
+turns the **time zoom of the plot into a change of the ramp limits**: zooming on a part of the scan (e.g. around a
+peak) makes the ramp scan only that zone, at the same frequency, and the screen shows it over the whole period.
+
+![Lock osc. screen on: 100 Hz triangle (OscA = Ramp A), Scan floor, window 0 … 9.984 ms](.Usage/lock_osc_screen_on_100Hz.jpg)
+
+**Turning it on** (`rampLockScreenOn()`, l. 3980):
+
+- the scope trigger becomes *Ext Trig* = **Scan floor**, *Source* = **External**, *Mode* = **Normal** (as when
+  choosing an Ext Trig);
+- the time window becomes **0 … T** of the ramp (the window of *Reset zoom* with Scan floor), so t = 0 is the scan
+  floor and the trace starts at the floor of the ramp;
+- a *Capture Lock* in progress ends first;
+- the text below the checkbox shows "Scope on Scan floor, window 0 .. T" and "Time zoom (SHIFT+wheel, box, X±) →
+  ramp limits".
+
+**Zoom while it is on** (`rampLockScreenFromX()`, l. 4015, and `rampZoomToLims()`, l. 3708):
+
+| Action on the plot | Effect |
+|---|---|
+| **SHIFT + wheel**, a **box selection**, the **X− / X+** buttons of *Range* (time zoom) | New `ramp_low_lim` / `ramp_hig_lim`: the values that the ramp has in the window zoomed, as seen on the scope (the values at the two ends of the visible window, and the top or floor of the triangle if one is inside). The **frequency is kept** (step recomputed) and the window goes back to one period, so the zone chosen fills the screen. |
+| The Y part of a box selection | Zooms Y (only in the page), as usual. |
+| A box over the **whole width** of the view (within 2 % at each end) | No time zoom: the ramp does not change, only Y is zoomed (`rampZoomIsView()`, l. 3738). |
+| **Zoom out** (window longer than T) | Triangle: same centre, amplitude × (window / T). Sawtooth: the straight line of the ramp is extended to the ends of the window. |
+| **Wheel without keys** | Y only (normally it zooms both axes); **ALT + wheel**: Y only, as before. The registers do not change. |
+
+The result is limited to −8192 … 8191 with at least 1 count of amplitude.
+
+![After a box selection 2.5 … 7.5 ms on the screen above: low 6, high 4000, step 155, f 100.31 Hz, window again one period](.Usage/lock_osc_screen_zoom_box_2.5-7.5ms.jpg)
+
+Examples on the board (triangle at 100 Hz, ±4000 counts, OscA = Ramp A): box 2.5-7.48 ms → low 6, hig 4000 (the upper half, which
+contains the top), step 155; X+ (zoom out ×2) → amplitude doubled around the same centre. With the sawtooth
+falling (Scan direction 0), a box 0.2-5.0 ms gave low −6, hig 2171: the upper half, which is the one visible in
+that part of the period.
+
+![Sawtooth falling: box 0.2 … 5 ms → upper half of the ramp](.Usage/lock_osc_screen_sawtooth_zoom_box.jpg)
+
+**The window follows the ramp**: any change of step, limits or waveform (either tab, the wheel on the fields,
+another client, a config load) sets the window to one period again (only when the ramp changed). The trace is
+cleared only if the window really changes: a zoom that keeps the frequency keeps the acquisition in progress.
+Periods longer than 68.7 s are clamped to the longest memory (shown in the text, "longest memory, the period is
+…").
+
+**Slow scans / continuous update** (acquisition windows ≥ 1.5 s, the `long_acq` regime of `src/worker.c` in which
+the trace is published while it is acquired, see [Slow scans](#slow-scans)):
+
+- the window is **0 … 0.98 T** (as *Reset zoom* since 2.3.23; text "(slow scan: 0.98 T)"), so the next acquisition is
+  armed before the next floor and every scan is acquired;
+- armed in Normal on the scan floor, the trace always starts at the floor and **grows to the right**;
+- the time zoom uses the model of the ramp, not the samples, so it works with an incomplete trace; after a zoom the
+  acquisition in progress (old limits) ends and the next one starts at the next floor of the new ramp.
+
+Example (0.2 Hz, T = 5 s): window 0 … 4.9 s; a box 1.0-2.0 s gave low 3197 / hig 6408 (step 97321, 0.1999994 Hz).
+
+![0.2 Hz (T = 5 s) after a box 1 … 2 s: window 0 … 4.9 s (0.98 T)](.Usage/lock_osc_screen_slow_0.2Hz_zoom_box_1-2s.jpg)
+
+**Turning it off** (`rampLockScreenOff()`, l. 4002):
+
+- unchecking it: the trigger (External / Normal / Scan floor) and the time window **stay as they are**; only the
+  normal time zoom of the plot comes back (SHIFT + wheel zooms the view again, without touching the ramp);
+- choosing another *Source*, *Ext Trig* or *Mode* in the page, or pressing **AUTO**, also turns it off (the choice of
+  the user is kept);
+- it is **not saved** in the configs (it is a state of the page: after a reload it is off).
+
+![Unchecked: trigger and window kept, SHIFT + wheel zooms the view](.Usage/lock_osc_screen_off_kept_trigger.jpg)
+
+**With Capture Lock** ([Lock Control](#lock-control)): during a capture *Lock osc. screen* is suspended (the
+capture uses its own trigger and window; the wheel zoom is only in the page, as for any capture) and when the
+capture ends it comes back with its window. Tested on the board with LOCK MODE (Trigger Lock → LOCKED).
+
+**Current behaviour with Single** (pending a decision of the user, test report `2026-11-12_1600_v220rc1`,
+observation 2): pressing **Single** with *Lock osc. screen* on, or ending a capture with Single, leaves *Mode* in
+**Single** with the checkbox still checked (the window and Scan floor are restored). Choosing another Mode in the
+Trigger panel turns it off, but Single does not, and the screen is not refreshed until the next Single.
+
+The old screenshot of the panel (`lock_in+pid_harmonic` v2.3.24, before the tabs; `__scan_mode.json`, OscA = Ramp
+A, OscB = in1, ±5000 counts, period 400, triangle → τ = 64.16 ms, f = 15.59 Hz, the two peaks of in1 seen on the
+way up and down):
+
+![Ramp Controller panel of the base App (no tabs)](.Usage/panel_ramp_controller.jpg)
 
 ### PIDs modules
 
@@ -297,6 +440,8 @@ Since v2.3.23 (CHANGELOG v2.3.23):
 - **Reset zoom** on a scan of period T ≥ 1.5 s (Ext Trig = Scan floor / Scan ceil / ref. period) sets the window
   to 0 … 0.98 × T (at least 50 ms before the next trigger), so that the scope is armed again in time and every scan
   is acquired. Shorter periods keep one whole period.
+- **Lock osc. screen** (2.2.0) uses the same window (0 … 0.98 × T) and keeps it when the ramp changes; its time zoom
+  works on an incomplete trace ([Lock osc. screen](#lock-osc-screen)).
 - The trace is drawn **while it is acquired**, only with valid points of the current acquisition (it starts and
   ends at the valid ones, never mixed with an older lap of the memory, and the previous trace is not left to the
   right). In Normal mode the **whole trace is only seen near the end of each scan**: between the end of the
@@ -373,6 +518,12 @@ response is measured on IN1.
    The preset `in1|ctrl` sets the same pair in one click (with in1 on Channel 1 and ctrl_A on Channel 2).
 
 The response of the system (the peak) appears on Channel 2 at the same position in every sweep.
+
+Alternatives since 2.2.0: in step 2 use the **freq** tab (e.g. Frequency `15.59 Hz`, Amp. p-p 10000, Offset 0), and
+instead of step 5 check **Lock osc. screen**, which sets the trigger and the window of one period in one click. Then
+a **box selection** (or SHIFT + wheel) around the peak narrows the scan to that zone at the same frequency: the peak
+gets wider on the screen, which is a quick way to find the limits of a scan for the lock
+([Lock osc. screen](#lock-osc-screen)).
 
 ### 2. Configure the lock-in to get an error signal
 
@@ -485,6 +636,8 @@ or over HTTP (see [Remote.md](Remote.md)); the page follows the state without se
   scope in µs gave −2…33 **µs**) or not applied at all. Tested on the board: 14/14 loads (from 0-131 µs,
   10-120 µs, 0-10 ms, 0-2 s, and a config in µs loaded with the page in ms).
 - A load ends a frozen lock capture (the config brings its own scope settings).
+- *Lock osc. screen* and the active tab of the Ramp Controller are not saved in the configs (2.2.0). A load changes the
+  ramp, so with *Lock osc. screen* on the window follows it.
 
 ![lock_mode loaded with the scope in µs: window −2.07…33.49 ms (v2.3.17)](.Usage/config_load_lock_mode_window.jpg)
 
@@ -508,8 +661,11 @@ slowly, and waits until it answers fast again.
 
 - The **Slow outputs** selectors have no effect; the **R|Phase Mode** button is disabled.
 - *Time trigger* values above 2²⁴ ticks (134 ms) set from the page are rounded to the float32 grid (≤ 1 µs).
-- *Ramp period* typed in `s`/`ms` sets `ramp_step` for (hig − low) steps, i.e. half of the period in
-  triangle mode (`index.html` l. 1908-1913): check the τ shown below the field.
+- *Ramp period* (tab *period*) typed in `s`/`ms` sets `ramp_step` for (hig − low) steps, i.e. half of the period in
+  triangle mode (`index.html` l. 2035-2040): check the τ shown below the field, or use the *freq* tab, which sets the
+  whole period ([Ramp Controller](#tabs-period-and-freq)).
+- *Lock osc. screen* + **Single** leaves Mode in Single with the checkbox on ([Lock osc. screen](#lock-osc-screen);
+  pending a decision of the user).
 - The labels of *Signal for trigger* 6-8 show code text (`/*sqXo */ 14'b0`): those options are 0.
 - Each change made in the page is a `POST /data`, and on Ecosystem 2.0 each one leaves an open connection in the
   nginx of the board; after ~1000 the board stops answering until nginx is restarted
