@@ -95,6 +95,8 @@ function check(name, cond, extra) {
     src += 'function ' + f + '() { calls.' + f + ' = (calls.' + f + ' || 0) + 1; }\n';
   const wi = js.indexOf('    wheel_text_update = {');
   if(wi >= 0) src += braceFrom(wi) + ';\n';
+  // 2.2.0: input_wrap (2.0.2, fields that wrap with the wheel) is used by ScrollIncrement(): the real one
+  { const iw = js.indexOf('var input_wrap = {'); src += (iw >= 0 ? braceFrom(iw) + ';\n' : 'var input_wrap = {};\n'); }
   src += 'var ScrollIncrement = ' + braceFrom(js.indexOf('function(event, delta)', js.indexOf('var ScrollIncrement = function'))) + ';\n';
   src += 'this.__get = function(e) { return eval(e); };';
   vm.runInContext(src, ctx);

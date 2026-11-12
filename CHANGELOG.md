@@ -1,5 +1,69 @@
 # lock_in+pid_plus
 
+## v2.2.0 (2026-11-12, rc1)
+
+Ramp Controller: tabs *period* / *freq* and *Lock osc. screen* (user request). **Web page only** (`index.html`): the
+ramp of `gen_ramp.v` already has all that is needed (step, low / high limits, waveform, the scan floor trigger of the
+scope); no new register, no FPGA nor C change (`fpga.bit.bin` the same as 2.1.0).
+
+### Physical relation (from `gen_ramp.v`, checked by `test/ramp_ui_sim.js` part 1 with a cycle model of the RTL and by
+`test/ramp_mod_period_sim.sh` on the RTL)
+- The output moves one count every `ramp_step + 1` cycles of 8 ns. One period (scan floor to scan floor) is N steps:
+  triangle N = 2·(hig − low), sawtooth N = (hig − low) + 1 (the jump back is one step). T = N·(step+1)·8 ns,
+  **f = 125 MHz / (N·(step+1))**. Counts: 8192 = 1 V.
+- Amp. p-p = hig − low; Offset = floor((hig + low)/2) (low = off − floor(amp/2), hig = low + amp: exact round trip, odd
+  amplitudes too); limits −8192 … 8191 (the amplitude is limited for the offset, or the offset for the amplitude).
+- `lock_ramp_step` is a float32 parameter of the controller and `lock.c` writes `(int)value`: the freq tab only uses
+  steps that reach the register as they are (float32 integers, 2, 4 … 128 apart above 2^24; at most 2^31 − 128).
+- The *Ramp period* text (τ / f under the field) used (hig − low)·(2 − sawtooth): the sawtooth lacked the step of the
+  jump; now as above.
+
+### Tabs (*period* | *freq*)
+- Only the active tab is visible (so only one way of editing at a time). Changing the tab first ends the edit in progress
+  (blur: applied) and loads the fields of the new tab from the parameters of the board (plus the changes already sent).
+  The last tab is kept in `localStorage`. *Ramp B factor* stays outside the tabs, as it was.
+- *period*: the three fields of before, same behaviour (wheel ±1, SHIFT ×10, CTRL ×100, both ×1000, machine units, text
+  with the physical value below).
+- *freq*: **Frequency** (Hz, or `2.5 kHz`, `500 mHz`, `1e3`): Enter / blur set the step whose frequency is the nearest
+  one; the field shows the real frequency, the text below f, τ, step, waveform and the value set if it differs. Wheel
+  (user answer): ±1 Hz, SHIFT 10 Hz, CTRL 100 Hz, both 1000 Hz, from the nominal frequency (no drift from the rounding);
+  where the integer step can not move that little (or f − 1 Hz ≤ 0), one step of the register in the direction asked
+  (never no move; nothing at step 0). **Amp. p-p** / **Offset**: counts (also `mV` / `V`), wheel ±1 ×10 ×100 ×1000, text in
+  mVpp / mVdc. Changing Amp. p-p recomputes the step for the frequency set by the user (`ramp_f_nominal`: no drift after
+  many changes); Offset does not change the frequency. Step, low and high go in one POST.
+- Sawtooth checkbox with the freq tab active (or Lock osc. screen on): the frequency is kept (step recomputed for the new N).
+- The four checkboxes in two columns: Scan reset / Scan enable | Scan direction / Sawtooth.
+
+### Lock osc. screen (checkbox under Ramp B factor, off by default)
+- On: Ext Trig = Scan floor, Source External, Mode Normal (as choosing an Ext Trig), window 0 … T of the ramp (the
+  window of Reset zoom with Scan floor). A Capture Lock in progress ends first.
+- The time zoom does not move the window: SHIFT + wheel, a box selection (its Y part zooms Y) and X− / X+ are turned into
+  new low / high limits: those the ramp has in the window zoomed (user answer: as seen on the scope, the values of the
+  ramp at the ends of the visible window, and the top / floor if one is inside), at the same frequency (step recomputed),
+  and the window goes back to one period. A box over the whole view (2 %) changes nothing (Y-only box). Zoom out
+  (window longer than T): triangle, same center and amplitude × width/T; sawtooth, the straight line extended. The
+  wheel without keys zooms Y only (ALT as before).
+- The window follows the ramp: any change of step / limits / waveform (either tab, the wheel, another client, a config
+  load) sets it to one period again (only when the ramp changed, and the trace is cleared only if the window changes:
+  a zoom that keeps the frequency keeps the acquisition in progress).
+- Slow scans / continuous update of the scope (acquisition windows ≥ 1.5 s, `long_acq` in `src/worker.c`: the trace is
+  published while it is acquired): the window is 0 … 0.98 T (as Reset zoom since 2.3.23, so that the next acquisition
+  is armed before the next floor and every scan is acquired); armed in Normal on the scan floor, so the trace always
+  starts at the floor and grows to the right. The time zoom uses the model of the ramp, not the samples: an incomplete
+  trace does not matter. After a zoom, the acquisition in progress (old limits) ends and the next one starts on the next
+  floor of the new ramp. Periods longer than 68.7 s: clamped to the longest memory (shown in the text).
+- Off (user answer): trigger and window stay as they are; only the full time zoom comes back. Choosing another Source /
+  Ext Trig / Mode, or AUTO, also turns it off. During a Capture Lock it is suspended (the capture restores its settings).
+- Not saved in the configs (UI state, off after a reload).
+
+### Tests
+- New `test/ramp_ui_sim.js` (44 checks): cycle model of `gen_ramp.v` (period and value at each time after the scan floor,
+  triangle / sawtooth both directions), f → step (nearest frequency, float32 steps, limits), amp / offset round trip and
+  clamps, parsers, wheel targets (1/10/100/1000 Hz, minimum move, float32 neighbours), zoom → limits, UI flows (tabs,
+  no-drift amplitude changes, sawtooth, Lock osc. screen on / zoom / follow / slow scan / capture / off).
+- `minor_ui_sim.js` and `trig_input_units_sim.js` failed since 2.0.2 (`input_wrap` not in their extraction of
+  `ScrollIncrement()`): they now take the real `input_wrap`. All 15 node sims pass.
+
 ## v2.1.0 (2026-11-12, rc3)
 
 ### rc3 (2026-11-12): web UI layout fixed (reported by the user)

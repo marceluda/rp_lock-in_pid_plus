@@ -98,6 +98,8 @@ src += 'var trig_time, trig_val, aux_trig_type;\n';
 src += 'var wheel_text_update = {};\nfunction lia_ref_update() {}\nfunction parseLiaPhase(s) { return Number(s); }\nfunction lock_pidA_update() {}\n' +
        'function lock_pidB_update() {}\nfunction lock_ramp_step_update() {}\n';
 { const wi = js.indexOf('    wheel_text_update = {'); if(wi >= 0) src += braceFrom(wi) + ';\n'; }
+// 2.2.0: input_wrap (2.0.2, fields that wrap with the wheel) is used by ScrollIncrement(): the real one
+{ const iw = js.indexOf('var input_wrap = {'); src += (iw >= 0 ? braceFrom(iw) + ';\n' : 'var input_wrap = {};\n'); }
 const si = js.indexOf('var ScrollIncrement = function');
 src += braceFrom(si) + ';\n';
 // lock_ctrl_update() ends with the switch of the containers (the original code uses the globals of the page)

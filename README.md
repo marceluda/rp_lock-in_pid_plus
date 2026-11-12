@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **2.1.0** (2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
+this repository). Current version: **2.2.0** (2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
 
 What changes with respect to `lock_in+pid_harmonic`:
 
@@ -32,6 +32,12 @@ What changes with respect to `lock_in+pid_harmonic`:
   harmonic instead (*Harmonic*).
 - **Web page:** mouse wheel over *Frequency* (±1 Hz, SHIFT ×10, CTRL ×100, both ×1000), *Demod. phase* (wraps at
   360°) and *Harmonic* (1 … 32), as over the other number fields.
+- **Ramp Controller (2.2.0, web page only).** Two tabs, only the active one editable: *period* (Ramp period in clock
+  ticks, hig / low lim in counts, as before) and *freq* (*Frequency* in Hz with units, set to the nearest one the
+  integer step allows; *Amp. p-p* and *Offset* in counts, also `500 mV`; changing the amplitude keeps the frequency).
+  *Lock osc. screen*: the scope triggers on the scan floor with a window of one ramp period, and a time zoom of the
+  plot (SHIFT + wheel, box selection, X± buttons) sets the ramp limits to the zone zoomed at the same frequency.
+  The four checkboxes are in two columns.
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
   streaming, remote control (the addresses of the registers that remain are the same; `control_finn.py` adds
   `set_freq_hz()`, `set_reference()`, `get_pll()`, `set_harmonic()`).
@@ -41,7 +47,7 @@ What changes with respect to `lock_in+pid_harmonic`:
 Documentation of this App: [doc/](doc/README.md) — the reference in [App.md](doc/App.md#lock-in-reference),
 [Usage.md](doc/Usage.md#lock-in-reference), [FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus) and
 [Remote.md](doc/Remote.md#lock-in-reference-frequency-harmonic-external-reference). Design decisions and tests:
-[CHANGELOG](CHANGELOG.md) (v2.1.0, v2.0.x, v0.9.x). Installation: [below](#installation) (`upload_app.sh`).
+[CHANGELOG](CHANGELOG.md) (v2.2.0, v2.1.0, v2.0.x, v0.9.x). Installation: [below](#installation) (`upload_app.sh`).
 The rest of this README is the one of `lock_in+pid_harmonic` (the App this one comes from); its "Current version"
 2.3.30 is the one of the base App.
 
