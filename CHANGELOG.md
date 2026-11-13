@@ -1,6 +1,31 @@
 # lock_in+pid_plus
 
-## v2.2.0 (2026-11-13, rc3)
+## v2.2.0 (2026-11-13, rc4)
+
+### rc4 (2026-11-13): fixes of the test of rc3 (web page only)
+Only `index.html` (and its tests); FPGA and controller the same as rc3 / 2.1.0 (`fpga.bit.bin` `f4a55f64…`). Package
+2.2.0-18. Test report: `reportes/lock-in_pid_plus/2026-11-13_1116_v220rc3.md`.
+- **Stale "Force X" of GET /data** (testAgent, intermittent, 2 of 4 times). After a POST that changes the time units
+  (e.g. a Reset Zoom s → ms) the server answers `forcex_flag` 1 in that POST answer and in every GET /data until the next
+  POST. A GET in flight when the 2nd Reset Zoom set 0 … T/2 brought ~70 ms later the window of the 1st click and the
+  axis went back to 0 … T. The same persistent flag undid a wheel / box zoom made from t = 0 while its POST was still
+  waiting (250 ms debounce): `loadParams()` keeps the plot window in the params only when its min is not 0
+  (`min && max`), so only windows from t = 0 were hit. Now the forceX of a GET is applied only if (`[FORCEX]` block,
+  `getForceXApply()`): the GET started after the last Reset zoom was answered (`get_epoch === plot_epoch`, as the data);
+  the page did not set the X window itself, nor sent / got a POST, since the GET started (`xwin_gen`); and it is not
+  the forceX already applied (the flag the server repeats is applied once). `get_epoch` alone was not enough: it only
+  moves with Reset zoom / Lock osc. screen, not with the box, the wheel or X±. The forceX of the POST answer is
+  applied as before; a forceX that is not stale (another client changes the window and the units) still is. No C
+  change.
+- **Tolerance of the Lock osc. screen window** 1e-4 of the window (it was 0.1 % / 0.5 %): the axis stayed at
+  0 … 5.011 ms for a window of 4.992 ms (0.38 %). The float32 rounding of the server is ~1e-7, and the window is re-fixed
+  only when the ramp changes, so no loop.
+- Tests: new `test/forcex_race_sim.js` (harness of `lock_capture_ui_sim.js` with the real `sendParams()` /
+  `doGetData()` / `loadParams()` / `resetZoom()` and a model of the time range code of `src/main.c`, GET answers with
+  the server params of when they started: 2nd Reset Zoom at 25 moments of the polling, wheel zoom from 0 at 25 moments,
+  forceX of another client, forceX of the POST answer; 7/7; with `--old` on rc3: 1b fails 4/25, 2b fails 25/25);
+  `ramp_ui_sim.js` 7.12 (tolerance, 73/73); `config_load_window_sim`, `lock_capture_ui_sim`, `lock_ctrl_ui_sim`,
+  `osc_presets_sim` take the `[FORCEX]` block. All 16 node sims pass.
 
 ### rc3 (2026-11-13): second round of corrections of the user (web page only)
 Only `index.html` (and its tests); FPGA and controller the same as rc2 / 2.1.0 (`fpga.bit.bin` `f4a55f64…`). Package

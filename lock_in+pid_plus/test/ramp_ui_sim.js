@@ -19,7 +19,7 @@
 //   7. v2.2.0-rc3: triangle: the first half after the scan floor is the rise (both directions, cycle model); Lock osc.
 //      screen window 0 .. T/2 in triangle, 0 .. T in sawtooth; time zoom over the half -> low/hig with the line of the
 //      rise, f of the whole period kept, window = new T/2; no tooltips on Ramp period / Frequency; box of the tabs.
-//      (4.x and 5.8-5.12 were changed for the half view of rc3.)
+//      (4.x and 5.8-5.12 were changed for the half view of rc3.) 7.12 (rc4): tolerance 1e-4 of rampLockScreenSync().
 //
 // Usage:  node test/ramp_ui_sim.js [index.html]      (exit code 1 if a check fails)
 'use strict';
@@ -541,6 +541,25 @@ function genRamp(step, low, hig, saw, dir, cycles) {
   F('rampLockScreenSet')(false);
   check('7.9 unchecked: trigger and window kept (the half), full time zoom back', !F('rampLockScreenTakesX')() && p.lock_trig_sw === 2 &&
         Math.abs(p.xmax - 0.5e6 / freq()) < 1e-6);
+  // 7.12 v2.2.0-rc4: tolerance of rampLockScreenSync() 1e-4 (it was 0.5 %): the case of testAgent (axis 0 .. 5.011 ms
+  // left for a window of 4.992 ms, 0.38 %) is re-fixed; a float32 rounding of the server (1e-7) is not (no loop)
+  {
+    F('rampLockScreenOn')();
+    p.lock_ramp_low_lim = -4000; p.lock_ramp_hig_lim = 4000; p.lock_ramp_step = 77;      // T/2 = 8000*78*8 ns = 4.992 ms
+    F('rampLockScreenSync')(false, true);
+    const H = p.xmax;
+    opts.xaxes[0].max = 5011; p.xmax = 5011;                                               // left by the old tolerance
+    vm.runInContext("ramp_ls.key = ''", ctx);                                              // the ramp changed (to these values)
+    const r1 = F('rampLockScreenSync')(false);
+    check('7.12a window 4.992 ms with the axis at 5.011 ms (0.38 %): re-fixed to 0 .. 4.992 ms', r1 === true && Math.abs(p.xmax - 4992) < 1e-6 &&
+          Math.abs(H - 4992) < 1e-6, `${r1} ${p.xmax}`);
+    opts.xaxes[0].max = Math.fround(4.992) * 1000; p.xmax = opts.xaxes[0].max;              // float32 of the server, ~1e-7
+    vm.runInContext("ramp_ls.key = ''", ctx);
+    const r2 = F('rampLockScreenSync')(false);
+    check('7.12b same window, axis off by a float32 rounding (' + ((opts.xaxes[0].max - 4992) / 4992).toExponential(1) + '): not re-fixed (no loop)', r2 === false, r2);
+    check('7.12c tolerance 1e-4', G('ramp_ls_tol') === 1e-4);
+    F('rampLockScreenSet')(false);
+  }
   // 7.10 no tooltips on Ramp period / Frequency (label and input): no title, no data-toggle / data-original-title / ...
   const tags = [html.match(/<label for="lock_ramp_step"[^>]*>/)[0], html.match(/<input[^>]*id="lock_ramp_step"[^>]*>/)[0],
                 html.match(/<label for="ramp_f_freq"[^>]*>/)[0], html.match(/<input[^>]*id="ramp_f_freq"[^>]*>/)[0]];

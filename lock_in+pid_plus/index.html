@@ -326,6 +326,34 @@
   // at the click and at that answer; plot_epoch_post: the next POST carries the Reset zoom). The C also replaces the
   // trace of the old time units at once (src/worker.c): ~10 s of the old trace in ms were drawn on the new axis in s.
   var plot_epoch = 0, plot_epoch_post = false;
+  // [FORCEX BEGIN] v2.2.0-rc4 (bug of testAgent, reportes/lock-in_pid_plus/2026-11-13_1116_v220rc3.md): the "Force X"
+  // of a GET /data answer. After a POST that changes the time units, the server answers forcex_flag 1 (with its
+  // xmin/xmax in the new units) in that POST answer and in EVERY GET /data until the next POST. A GET that was in
+  // flight when the page set another window (e.g. the 2nd click of Reset Zoom, 0 .. T/2) brought the window of the
+  // 1st click ~70 ms later and put the axis back to it. Now the forceX of a GET is applied only if:
+  //   - the GET started after the last Reset zoom was answered (get_epoch === plot_epoch, as the data);
+  //   - the page did not set the X window itself since the GET started, and no POST was sent or answered since then
+  //     (xwin_gen: +1 at lockSetXWindow(), xWindowToParams(), X- / X+ and the X offset buttons, the X zoom of the
+  //     wheel, the start and the answer of every POST): plot_epoch alone moves only with Reset zoom / Lock osc.
+  //     screen, not with the box, the wheel or X+-, whose window waits up to 250 ms + the POST for the answer;
+  //   - its window (xmin, xmax, time_units) is not the one of the last forceX applied (POST or GET): the flag that the
+  //     server repeats is applied once, so it never undoes a later zoom of the page that sends no POST (the X zoom
+  //     during a Capture Lock is local).
+  // The forceX of the POST answer (the server converted the window the page has just sent) is applied as before.
+  var xwin_gen = 0;
+  var forcex_last = '';
+  function xWindowLocal() { xwin_gen++; }
+  function forceXKey(p) { return [Number(p.xmin), Number(p.xmax), Number(p.time_units)].join(','); }
+  // true: apply the forceX of the params p of a GET /data answer (get_epoch / get_xgen: plot_epoch / xwin_gen when it started)
+  function getForceXApply(p, get_epoch, get_xgen) {
+    if(!p || p.forcex_flag != 1) return false;
+    if(get_epoch !== plot_epoch || get_xgen !== xwin_gen) return false;
+    var k = forceXKey(p);
+    if(k === forcex_last) return false;
+    forcex_last = k;
+    return true;
+  }
+  // [FORCEX END]
   last_disp_units=false;
   lasttsp=Math.floor((new Date().getTime())/1000);
   last_unit_mode = 0 ;
@@ -520,6 +548,7 @@
 
         options.xaxes[0].min = min;
         options.xaxes[0].max = max;
+        xWindowLocal();   // v2.2.0-rc4: see [FORCEX]
 
         plot.setupGrid();
         plot.draw();
@@ -588,6 +617,7 @@
 
         options.xaxes[0].min = min;
         options.xaxes[0].max = max;
+        xWindowLocal();   // v2.2.0-rc4: see [FORCEX]
 
         plot.setupGrid();
         plot.draw();
@@ -3820,6 +3850,7 @@
   var ramp_f_nominal = NaN;
   var ramp_f_shown = {};                            // text written to each field by rampFreqShow() (unchanged = no edit)
   var ramp_ls = { on: false, key: '', xmax_s: NaN };   // Lock osc. screen (xmax_s: the last window applied)
+  var ramp_ls_tol = 1e-4;                              // v2.2.0-rc4: relative tolerance of the window (rampLockScreenSync())
 
   // v2.2.0-rc2: parser of the Ramp period field (input_unit_parsers): steps, or a period with units for the limits of the
   // fields of the period tab (params.local if they are not valid) and the waveform of params.local
@@ -4042,7 +4073,10 @@
     var tu = Number(p.time_units), fu = timeUnitFactor(isFinite(tu) ? tu : 0), o = plot.getOptions();
     var x0 = (o.xaxes[0].min !== null ? o.xaxes[0].min : Number(p.xmin)) / fu;
     var x1 = (o.xaxes[0].max !== null ? o.xaxes[0].max : Number(p.xmax)) / fu;
-    if(!force && Math.abs(x0 - w.xmin_s) <= 1e-3 * w.xmax_s && Math.abs(x1 - w.xmax_s) <= 5e-3 * w.xmax_s) return false;
+    // v2.2.0-rc4: 1e-4 of the window (it was 0.1 % / 0.5 %: the axis stayed at 0 .. 5.011 ms for a window of 4.992 ms).
+    // Far above the float32 rounding of the server (~1e-7) and of the units conversion; and the window is re-fixed
+    // only when the ramp changed (ramp_ls.key), so no loop.
+    if(!force && Math.abs(x0 - w.xmin_s) <= ramp_ls_tol * w.xmax_s && Math.abs(x1 - w.xmax_s) <= ramp_ls_tol * w.xmax_s) return false;
     // The trace on the plot is cleared only if the window really changes (on, or another period). A time zoom that
     // keeps the frequency keeps the window: the acquisition in progress goes on (src/worker.c keeps it across
     // parameters that do not change it; in the continuous update of windows >= 1.5 s the trace is drawn while it is
@@ -4193,6 +4227,7 @@
 
   // x window of the plot and of params.local, in seconds (converted to the current time units)
   function lockSetXWindow(xmin_s, xmax_s) {
+    if(typeof xWindowLocal === 'function') xWindowLocal();   // v2.2.0-rc4: see [FORCEX]
     var tu = Number(params.local.time_units), f = timeUnitFactor(isFinite(tu) ? tu : 0);
     params.local.xmin = xmin_s * f;
     params.local.xmax = xmax_s * f;
@@ -4955,6 +4990,7 @@
     var long_timeout_used = use_long_timeout;
     var cap_state0 = lock_cap.state;  // v2.3.14: capture state when this GET starts (lockCaptureOnData())
     var get_epoch = plot_epoch;       // v2.3.23: see plot_epoch
+    var get_xgen = xwin_gen;          // v2.2.0-rc4: see [FORCEX]
 
     $.ajax({
       url: get_url,
@@ -5052,8 +5088,8 @@
             updateTimeUnits(dresult.datasets.params);
           }
 
-          // Force X min/max
-          if(dresult.datasets.params.forcex_flag == 1) {
+          // Force X min/max (v2.2.0-rc4: not a stale one, see [FORCEX])
+          if(getForceXApply(dresult.datasets.params, get_epoch, get_xgen)) {
             var options = plot.getOptions();
             options.xaxes[0].min = dresult.datasets.params.xmin;
             options.xaxes[0].max = dresult.datasets.params.xmax;
@@ -5255,6 +5291,7 @@
   // zoom-in burst) was sent as xmin = xmax = 0 and the server answered 0..1 us. Now 12 significant digits (only to
   // drop float noise such as 0.30000000000000004), and never xmax <= xmin (then the unrounded values).
   function xWindowToParams(min, max) {
+    if(typeof xWindowLocal === 'function') xWindowLocal();   // v2.2.0-rc4: see [FORCEX]
     min = Number(min); max = Number(max);
     var a = parseFloat(min.toPrecision(12)), b = parseFloat(max.toPrecision(12));
     if(!(b > a)) { a = min; b = max; }
@@ -5302,7 +5339,7 @@
       var tu = Number(params.local.time_units), f = timeUnitFactor(isFinite(tu) ? tu : 0);
       var xr = wheelZoomRange(axes.xaxis.min, axes.xaxis.max, axes.xaxis.c2p(cx), amount,
                               plot_wheel_xlim[0] * f, plot_wheel_xlim[1] * f);
-      if(xr) { o.xaxes[0].min = xr.min; o.xaxes[0].max = xr.max; res.x = true; }
+      if(xr) { o.xaxes[0].min = xr.min; o.xaxes[0].max = xr.max; res.x = true; if(typeof xWindowLocal === 'function') xWindowLocal(); }   // v2.2.0-rc4
     }
     if(mode !== 'x') {
       var yl = plotWheelYLimits();
@@ -6070,6 +6107,7 @@
     use_long_timeout = !!auto_flag;
     var epoch_post = plot_epoch_post;      // v2.3.23: this POST carries a Reset zoom (see plot_epoch)
     plot_epoch_post = false;
+    xWindowLocal();                        // v2.2.0-rc4: GET /data in flight: no forceX (see [FORCEX])
 
     // Send only the params that changed (same comparison as isParamChanged()), plus always_send_params.
     // Ecosystem 2.0 hangs with big POST bodies (E3), so all the ~220 params can not be sent every time.
@@ -6092,6 +6130,7 @@
       if(dresult.datasets !== undefined && dresult.datasets.params !== undefined) {
         serverScopeGen(dresult.datasets.params);     // v2.3.23
         if(epoch_post) plot_epoch++;                 // v2.3.23: GET /data started before this answer are not drawn
+        xWindowLocal();                              // v2.2.0-rc4: nor take their forceX (see [FORCEX])
 
         // Use the provided min/max values only once after AUTO button was clicked
         if(auto_flag == 1 && dresult.datasets.params.min_y !== dresult.datasets.params.max_y) {
@@ -6118,6 +6157,7 @@
         }
 
         if(auto_flag == 0 && dresult.datasets.params.forcex_flag == 1) {
+          forcex_last = forceXKey(dresult.datasets.params);   // v2.2.0-rc4: the GET that repeat it do not apply it again
           var options = plot.getOptions();
 
           options.xaxes[0].min = dresult.datasets.params.xmin;
