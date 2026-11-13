@@ -14,6 +14,8 @@
 //      (no drift), Sawtooth keeps it in the freq tab, Lock osc. screen on (Scan floor + External + Normal, window
 //      0 .. T, slow scans 0 .. 0.98 T), time zoom -> limits + window back to one period, ramp change -> window follows,
 //      off: trigger and window kept.
+//   6. v2.2.0-rc2: Ramp period with units (s / ms / us) in triangle and sawtooth (T = N (step+1) 8 ns), clamp of the step
+//      (float32: 2147483520), "-0 mV" in the labels, Single turns Lock osc. screen off.
 //
 // Usage:  node test/ramp_ui_sim.js [index.html]      (exit code 1 if a check fails)
 'use strict';
@@ -114,13 +116,14 @@ let src = varSrc('units') + '\n' + varSrc('scope_dec_list') + '\n' + varSrc('sco
 src += fnSrc('rampPeriodCycles') + '\n' + fnSrc('modPeriodCycles') + '\n' + fnSrc('resetZoomWindow') + '\n' +
        fnSrc('timeUnitFactor') + '\n' + fnSrc('lockSetXWindow') + '\n' + fnSrc('lockScopeSelects') + '\n';
 src += 'var ramp_step, lock_ramp_low_lim, lock_ramp_hig_lim, lock_ramp_B_factor, lock_ramp_sawtooth, period, oom, val, txt;\n';
-src += fnSrc('lock_ramp_step_update') + '\n';
+src += fnSrc('toFixedNz') + '\n' + fnSrc('lock_ramp_step_update') + '\n';
 src += 'function parseLocalFloat(v) { return parseFloat(String(v).replace(",", ".")); }\n';
 src += 'var autorun = 1, lock_cap_on = false;\nfunction lockCaptureActive() { return lock_cap_on; }\n' +
        'function lockCaptureLeave() { return false; }\nfunction plotWheelCursor() {}\nfunction trigFromGraphMsg() {}\n' +
        'function updateRanges() {}\nfunction updateTriggerSlider() {}\nvar cleared = 0;\nfunction plotClearStale() { cleared++; }\n' +
        'function runStop() { runs++; }\nfunction sendParams() { posts.push(JSON.parse(JSON.stringify(params.local))); }\n';
 src += blockSrc('RAMP CALC') + '\n' + blockSrc('RAMP UI') + '\n';
+src += 'var single_seq = 0;\n' + fnSrc('singleUpdate') + '\n';   // v2.2.0-rc2: Single ends Lock osc. screen
 src += 'this.__get = function(e) { return eval(e); };';
 ctx.posts = posts;
 vm.runInContext(src, ctx);
@@ -365,6 +368,93 @@ function genRamp(step, low, hig, saw, dir, cycles) {
   check('5.15 Lock osc. screen off: trigger and window as they were, no POST, full zoom back (rampLockScreenTakesX false)',
         JSON.stringify([p.trig_mode, p.trig_source, p.lock_trig_sw, p.xmin, p.xmax]) === keep && posts.length === 0 && !F('rampLockScreenTakesX')() &&
         E('ramp_lock_screen').prop.checked === false && E('ramp_lock_screen_text').html === '');
+}
+
+// ---- 6. v2.2.0-rc2: Ramp period in s / ms, clamp of the step, "-0 mV", Single ends Lock osc. screen ---------------
+{
+  const strip = h => String(h).replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&tau;/g, 'tau').trim();
+  const ps = F('rampParseStep'), cyc = F('rampPeriodCycles'), smax = G('ramp_step_max');
+  const fld = F('rampStepParseField');
+  ctx.params.local = { lock_ramp_step: 99, lock_ramp_low_lim: -4000, lock_ramp_hig_lim: 4000, lock_ramp_sawtooth: 0, lock_ramp_direction: 0,
+                       lock_ramp_B_factor: 4096, trig_mode: 0, trig_source: 0, lock_trig_sw: 0, time_units: 0, time_range: 0, xmin: 0, xmax: 100,
+                       lock_osc_raw_mode: 0 };
+  const p = ctx.params.local;
+  const opts = { xaxes: [{ min: 0, max: 100 }], yaxes: [{}, {}] };
+  ctx.plot = { getOptions: () => opts, setupGrid() {}, draw() {} };
+  E('lock_ramp_low_lim').value = '-4000'; E('lock_ramp_hig_lim').value = '4000'; E('lock_ramp_B_factor').value = '4096';
+  const Tof = (step, saw) => cyc({ lock_ramp_step: step, lock_ramp_low_lim: -4000, lock_ramp_hig_lim: 4000, lock_ramp_sawtooth: saw }) * 8e-9;
+  // triangle: N = 2*8000 = 16000; 10 ms -> step+1 = 78.125 -> step 77 (T 9.984 ms); before: (high-low) steps -> step 155 (T 19.97 ms)
+  E('lock_ramp_step').value = '10 ms'; F('lock_ramp_step_update')();
+  const s1 = fld('10 ms'), l1 = strip(E('lock_ramp_step_text').html);
+  check('6.1 triangle, "10 ms": step 77 (T = 16000 x 78 x 8 ns = 9.984 ms, not 20 ms), label tau = 9.98 ms / f = 100.16 Hz',
+        s1 === 77 && Math.abs(Tof(s1, 0) - 9.984e-3) < 1e-12 && /tau = 9\.98 ms/.test(l1) && /f = 100\.16\s+Hz/.test(l1), `${s1} | ${l1}`);
+  // sawtooth: N = 8001; 10 ms -> step+1 = 156.23 -> step 155 (T 9.986 ms)
+  p.lock_ramp_sawtooth = 1;
+  F('lock_ramp_step_update')();
+  const s2 = fld('10 ms'), l2 = strip(E('lock_ramp_step_text').html);
+  check('6.2 sawtooth, "10 ms": step 155 (T = 8001 x 156 x 8 ns = 9.985 ms), label tau = 9.99 ms',
+        s2 === 155 && Math.abs(Tof(s2, 1) - 8001 * 156 * 8e-9) < 1e-12 && /tau = 9\.99 ms/.test(l2), `${s2} | ${l2}`);
+  p.lock_ramp_sawtooth = 0;
+  // round trip: the period of the step is the nearest to the period asked (within half a step), both modes, s / ms / us
+  let worst = 0, okrt = true;
+  for(const saw of [0, 1]) for(const amp of [1, 7, 100, 8000, 16383]) for(const T of [2e-7, 1e-5, 3.3e-4, 0.01, 0.123, 1, 7.5, 30]) {
+    const n = (saw ? amp + 1 : 2 * amp), st = F('rampStepForPeriod')(T, amp, saw);
+    const Tr = n * (st + 1) * 8e-9, half = n * 8e-9 / 2 * (st >= 16777216 ? Math.pow(2, Math.floor(Math.log2(st)) - 23) : 1);
+    const minT = n * 8e-9;
+    if(!(Number.isInteger(st) && st >= 0 && st <= smax && Math.fround(st) === st)) okrt = false;
+    if(T >= minT && Math.abs(Tr - T) > half * (1 + 1e-9)) okrt = false;
+    if(T < minT && st !== 0) okrt = false;
+    worst = Math.max(worst, T >= minT ? Math.abs(Tr - T) / half : 0);
+  }
+  check('6.3 rampStepForPeriod: T(step) within half a step of the T asked (triangle and sawtooth, 5 amplitudes, 200 ns .. 30 s); step 0 below one step',
+        okrt, `worst ${worst.toFixed(3)} half steps`);
+  check('6.4 units: "0.5 s" = "500 ms" = "500000 us" = "0,5 s"; "7 seg" = "7 s"; "10ms" (no space)',
+        ps('0.5 s', 8000, 0) === ps('500 ms', 8000, 0) && ps('500 ms', 8000, 0) === ps('500000 us', 8000, 0) && ps('0,5 s', 8000, 0) === ps('0.5 s', 8000, 0) &&
+        ps('7 seg', 8000, 0) === ps('7 s', 8000, 0) && ps('10ms', 8000, 0) === 77);
+  check('6.5 steps: "400" -> 400, "400.6" -> 401, "-3" / "abc" / "10 kg" / "" -> NaN (not sent, the field is restored)',
+        ps('400', 8000, 0) === 400 && ps('400.6', 8000, 0) === 401 && isNaN(ps('-3', 8000, 0)) && isNaN(ps('abc', 8000, 0)) &&
+        isNaN(ps('10 kg', 8000, 0)) && isNaN(ps('', 8000, 0)));
+  // clamp (float32 register: largest integer 2^31 - 128 = 2147483520) of steps and of periods
+  check('6.6 clamp: "3000000000" and "4294967295" steps -> 2147483520; "1e6 s" (beyond the slowest ramp) -> 2147483520; "16777217" -> 16777216 (float32)',
+        smax === 2147483520 && ps('3000000000', 8000, 0) === smax && ps('4294967295', 8000, 0) === smax && ps('1e6 s', 8000, 0) === smax &&
+        ps('16777217', 8000, 0) === 16777216, [ps('3000000000', 8000, 0), ps('1e6 s', 8000, 0), ps('16777217', 8000, 0)].join());
+  check('6.7 a period below one step ("0.001 us"): step 0; "1 ns" (ns not accepted): NaN', ps('0.001 us', 8000, 0) === 0 && isNaN(ps('1 ns', 8000, 0)));
+  E('lock_ramp_low_lim').value = '4000';
+  E('lock_ramp_step').value = '10 ms'; F('lock_ramp_step_update')();
+  const l3 = strip(E('lock_ramp_step_text').html);
+  check('6.8 period with hig lim = low lim: not valid (NaN), label asks for hig > low; steps still valid (ramp OFF)',
+        isNaN(fld('10 ms')) && /hig lim/.test(l3) && fld('400') === 400, l3);
+  E('lock_ramp_low_lim').value = '-4000';
+  const tag = html.match(/<input[^>]*id="lock_ramp_step"[^>]*>/)[0], lab = html.match(/<label for="lock_ramp_step"[\s\S]*?<\/label>/)[0];
+  check('6.9 field: text input (an <input type=number> gives "" for "10 ms"), max = 2147483520, in input_unit_parsers; tooltip written',
+        /type="text"/.test(tag) && /max="2147483520"/.test(tag) && /lock_ramp_step:\s*function/.test(js) && !/way I should tell you/.test(html) &&
+        /\bms\b/.test(lab) && /sawtooth/.test(lab), tag.slice(0, 120));
+  // "-0 mV": -2 counts is -0.24 mV
+  E('lock_ramp_low_lim').value = '-2'; E('lock_ramp_hig_lim').value = '2'; E('lock_ramp_step').value = '99';
+  F('lock_ramp_step_update')();
+  const lo = strip(E('lock_ramp_low_lim_text').html), hi = strip(E('lock_ramp_hig_lim_text').html), rt = strip(E('lock_ramp_text').html);
+  E('lock_ramp_low_lim').value = '-3'; F('lock_ramp_step_update')();
+  const rt2 = strip(E('lock_ramp_text').html);
+  const nz = F('toFixedNz'), mv = F('rampMv');
+  check('6.10 "-0 mV": low lim -2 -> "0 mV", high 2 -> "0 mV", 0 mVpp, 0.0 mVdc; -3 .. 2: -0.1 mVdc (a real negative keeps its sign)',
+        lo === '0 mV' && hi === '0 mV' && /^0 mVpp/.test(rt) && /0\.0 mVdc/.test(rt) && !/-0\.0/.test(rt) && /-0\.1 mVdc/.test(rt2), `${lo} | ${hi} | ${rt} | ${rt2}`);
+  check('6.11 toFixedNz / rampMv (freq tab, Vtrg): -0.24 -> "0", -0.04 (1 digit) -> "0.0", -0.6 -> "-1", rampMv(-2) = "0 mV", rampMv(-1, 1) = "-0.1 mV"',
+        nz(-0.24, 0) === '0' && nz(-0.04, 1) === '0.0' && nz(-0.6, 0) === '-1' && nz(0, 0) === '0' && strip(mv(-2)) === '0 mV' && strip(mv(-1, 1)) === '-0.1 mV');
+  E('lock_ramp_low_lim').value = '-4000'; E('lock_ramp_hig_lim').value = '4000';
+  // Single with Lock osc. screen on: it is turned off (trigger and window kept, full zoom back), the Single is sent
+  F('rampLockScreenOn')();
+  const on = G('ramp_ls.on') && F('rampLockScreenTakesX')();
+  const keep = JSON.stringify([p.trig_mode, p.trig_source, p.lock_trig_sw, p.xmin, p.xmax]);
+  vm.runInContext('autorun = 0', ctx);
+  posts.length = 0;
+  F('singleUpdate')();
+  check('6.12 Single with Lock osc. screen on: off (checkbox unchecked, text cleared, full time zoom back), trigger and window kept, Single sent',
+        on && !G('ramp_ls.on') && !F('rampLockScreenTakesX')() && E('ramp_lock_screen').prop.checked === false && E('ramp_lock_screen_text').html === '' &&
+        JSON.stringify([p.trig_mode, p.trig_source, p.lock_trig_sw, p.xmin, p.xmax]) === keep && posts.length === 1 && G('single_seq') === 1, keep);
+  posts.length = 0;
+  F('singleUpdate')();
+  check('6.13 Single with Lock osc. screen off: only the Single (nothing else changes)', !G('ramp_ls.on') && posts.length === 1 && G('single_seq') === 2);
+  vm.runInContext('autorun = 1', ctx);
 }
 
 console.log(`\n${n - fails}/${n} checks passed` + (fails ? `, ${fails} FAILED` : ''));

@@ -1,6 +1,37 @@
 # lock_in+pid_plus
 
-## v2.2.0 (2026-11-12, rc1)
+## v2.2.0 (2026-11-13, rc2)
+
+### rc2 (2026-11-13): corrections asked by the user after rc1 (web page only)
+Only `index.html` (and its tests); FPGA and controller the same as rc1 / 2.1.0 (`fpga.bit.bin` `f4a55f64…`). Package
+2.2.0-16.
+- **Ramp period in s / ms (tab *period*).** A period written with units was converted to the step of (hig − low) steps,
+  half the period of a triangle (10 ms gave a 20 ms scan). Now it uses the formula of the *freq* tab and `gen_ramp.v`:
+  T = N·(step+1)·8 ns, N = 2·(hig − low) (triangle), (hig − low) + 1 (sawtooth); the nearest period (`rampStepForPeriod()`,
+  `rampParseStep()` in `[RAMP CALC]`). Units `s`, `seg`, `ms`, `us`; a number alone is steps. The τ / f text below the
+  field uses the same N in both modes. The field is now a text input (as *Time trigger* since 2.3.16): an
+  `<input type="number">` never passed `10 ms` to the page (`.val()` is empty), so the units did not work at all. While
+  typing nothing is sent; Enter / leaving the field converts it and rewrites it in steps (`input_unit_parsers`); a text
+  that is not valid (or a period with hig lim = low lim) is not sent and the last value comes back.
+- **Limit of the step.** `max` of the field was 4294967295, but `lock_ramp_step` is a float32 parameter of the controller
+  (`lock.c` writes `(int)value`): at most $2^{31}-128$ = 2147483520 (`ramp_step_max`). Steps and periods written are clamped
+  to 0 … 2147483520 and rounded as the float32 register (above $2^{24}$: 2, 4 … 128 apart), as the *freq* tab does.
+- **Tooltip of Ramp period** (it was a placeholder): what it is, the units (steps, s, ms) and that the period depends on
+  the limits and the mode.
+- **Loop variables** that were implicit globals (`window.i`, `window.ii`) are now declared (`var`): Save data
+  (`showModalSave()`), `filterData()`, `lpf_update()`, the stored configs (`config_save_storage()`,
+  `config_show_storage()`, `config_save_file()`, `config_load_file()`) and the handlers of the number inputs / switches.
+  No function read the shared global (checked).
+- **"-0 mV".** Labels of Ramp low / hig lim, mVpp / mVdc, the *freq* tab (`rampMv()`) and V<sub>trg</sub> of the lock
+  trigger showed "-0 mV" for a value that rounds to zero (e.g. −2 counts): `toFixedNz()`.
+- **Single ends Lock osc. screen** (user decision), as the other changes of the scope trigger: trigger and window stay
+  as they are, the full time zoom comes back (`rampLockScreenOff()` in `singleUpdate()`).
+- Tests: `test/ramp_ui_sim.js` part 6 (57 checks: s / ms in triangle and sawtooth, round trip of T within half a step,
+  units, clamp, hig = low, field type / max / tooltip, "-0 mV", Single with Lock osc. screen on / off);
+  `test/trig_input_units_sim.js` case 10 (43 checks: "10 ms" typed key by key + Enter in both modes, clamp, not valid,
+  wheel); `minor_ui_sim.js` takes the new functions. All 15 node sims pass.
+
+### rc1 (2026-11-12): Ramp Controller tabs and Lock osc. screen
 
 Ramp Controller: tabs *period* / *freq* and *Lock osc. screen* (user request). **Web page only** (`index.html`): the
 ramp of `gen_ramp.v` already has all that is needed (step, low / high limits, waveform, the scan floor trigger of the

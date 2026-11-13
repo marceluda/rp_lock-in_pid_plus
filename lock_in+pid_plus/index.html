@@ -1410,7 +1410,7 @@
                       'lock_ramp_low_lim','lock_ramp_hig_lim','lock_ramp_B_factor','lock_pidA_sp','lock_pidA_kp','lock_pidA_ki','lock_pidA_kd',
                       'lock_pidB_sp','lock_pidB_kp','lock_pidB_ki','lock_pidB_kd','lock_aux_A','lock_aux_B','lock_stream_port'];
 
-    for(ii in input_number){
+    for(var ii in input_number){
       $('#'+input_number[ii])
         // on focus or paste, start editing mode
         .on('focus paste', function() {
@@ -1595,7 +1595,7 @@
                   '#lock_signal_sw','#lock_sg_amp0','#lock_lpf_F0_tau','#lock_lpf_F0_order','#lock_ref_sw',
                   '#lock_error_sw','#lock_read_ctrl','#lock_pidA_sw','#lock_pidA_PSR','#lock_pidA_ISR','#lock_pidA_DSR','#lock_pidA_SAT',
                   '#lock_pidB_sw','#lock_pidB_PSR','#lock_pidB_ISR','#lock_pidB_DSR','#lock_pidB_SAT','#lock_stream_rate','#lock_ctrl_aux_trig_type'];
-    for(ii in switches)
+    for(var ii in switches)
         $(switches[ii]).on('change', function() { onDropdownChange($(this), $(this)[0].id ); });
 
     // [LOLO DOCK PAGELOAD END]
@@ -1980,29 +1980,24 @@
 
 
 
+  // v2.2.0-rc2: x.toFixed(d) without the sign of a value that rounds to zero ("-0 mV" with -2 counts -> "0 mV")
+  function toFixedNz(x, d) {
+    var s = Number(x).toFixed(d);
+    return (/^-0(\.0*)?$/.test(s) ? s.slice(1) : s);
+  }
+
   function lock_ramp_step_update() {
 
     ramp_step_arr          = $("#lock_ramp_step"    ).val().trim().split(' ').filter( function(n,i){ return n!=="" } );
     lock_ramp_low_lim_arr  = $("#lock_ramp_low_lim" ).val().trim().split(' ').filter( function(n,i){ return n!=="" } );
     lock_ramp_hig_lim_arr  = $("#lock_ramp_hig_lim" ).val().trim().split(' ').filter( function(n,i){ return n!=="" } );
     lock_ramp_B_factor_arr = $("#lock_ramp_B_factor").val().trim().split(' ').filter( function(n,i){ return n!=="" } );
-    lock_ramp_sawtooth_arr = $("#lock_ramp_sawtooth").val().trim().split(' ').filter( function(n,i){ return n!=="" } );
 
-    if( !$.isNumeric(ramp_step_arr[0]) ||
-        !$.isNumeric(lock_ramp_low_lim_arr[0]) ||
+    if( !$.isNumeric(lock_ramp_low_lim_arr[0]) ||
         !$.isNumeric(lock_ramp_hig_lim_arr[0]) ||
         !$.isNumeric(lock_ramp_B_factor_arr[0])
         ) return -1 ;
 
-    if (params) if (params.local)
-    if( parseLocalFloat(ramp_step_arr[0])          == ramp_step  &&
-        parseLocalFloat(lock_ramp_low_lim_arr[0])  == lock_ramp_low_lim &&
-        parseLocalFloat(lock_ramp_hig_lim_arr[0])  == lock_ramp_hig_lim &&
-        parseLocalFloat(lock_ramp_B_factor_arr[0]) == lock_ramp_B_factor &&
-        lock_ramp_sawtooth_arr[0]                  == lock_ramp_sawtooth
-        ) return -1 ;
-
-    ramp_step          = Math.abs( parseLocalFloat( ramp_step_arr[0] ) );
     lock_ramp_low_lim  = parseLocalFloat( lock_ramp_low_lim_arr[0]  ) ;
     lock_ramp_hig_lim  = parseLocalFloat( lock_ramp_hig_lim_arr[0]  ) ;
     lock_ramp_B_factor = parseLocalFloat( lock_ramp_B_factor_arr[0] ) ;
@@ -2032,27 +2027,29 @@
       $("#lock_ramp_low_lim").val(""+lock_ramp_low_lim);
     }
 
-    if( ramp_step_arr.length === 2) {
-      if ( ramp_step_arr[1].toLowerCase()=="s"  ||  ramp_step_arr[1].toLowerCase()=="seg" )
-        ramp_step = ramp_step / 8e-9 / Math.abs(lock_ramp_hig_lim - lock_ramp_low_lim) ;
-      if ( ramp_step_arr[1].toLowerCase()=="ms" )
-        ramp_step = Math.round( ramp_step / 8e-9 / 1000 / Math.abs(lock_ramp_hig_lim - lock_ramp_low_lim) );
-      $("#lock_ramp_step").val(""+ramp_step);
-    }
-
     if (params) if (params.local){
         lock_ramp_sawtooth = params.local.lock_ramp_sawtooth ;
     }else{
         lock_ramp_sawtooth = 0;
     }
+
+    // v2.2.0-rc2: Ramp period: steps, or the period of the whole ramp with units (s, ms, us), converted with the
+    // formula of gen_ramp.v / the freq tab (rampParseStep(), [RAMP CALC]): T = N (step+1) 8 ns, N = 2 (high-low) in
+    // triangle, (high-low)+1 in sawtooth (before: s / ms gave the step of (high-low) steps, half the triangle period).
+    // Clamped to 0 .. ramp_step_max (the register is a float32). The field is a text input now (an <input type=number>
+    // never gave "10 ms" to .val()); it is rewritten in steps when the edit ends (numberInputBlur(), input_unit_parsers).
+    ramp_step = rampParseStep( $("#lock_ramp_step").val(), lock_ramp_hig_lim - lock_ramp_low_lim, lock_ramp_sawtooth );
+
     // v2.2.0: as gen_ramp.v (rampPeriodCycles()): sawtooth (high-low+1) steps, triangle 2*(high-low) (it was
     // (high-low)*(2-sawtooth): the sawtooth lacked the step of the jump back)
-    period = (lock_ramp_hig_lim > lock_ramp_low_lim ?
-              (Number(lock_ramp_sawtooth) ? lock_ramp_hig_lim - lock_ramp_low_lim + 1 : 2 * (lock_ramp_hig_lim - lock_ramp_low_lim)) *
-              (ramp_step+1) * 8e-9 : 0);
+    period = (isFinite(ramp_step) ? rampPeriodCycles({ lock_ramp_step: ramp_step, lock_ramp_low_lim: lock_ramp_low_lim,
+                                                       lock_ramp_hig_lim: lock_ramp_hig_lim, lock_ramp_sawtooth: lock_ramp_sawtooth }) * 8e-9 : 0);
 
-
-    if ( period === 0 ){
+    if ( !isFinite(ramp_step) ){
+      txt = (lock_ramp_hig_lim > lock_ramp_low_lim || !/[a-z\u00b5\u03bc]/i.test($("#lock_ramp_step").val()) ?
+             "<small class=\"text-danger\">? steps, or a period with units: s, ms, us</small>" :
+             "<small class=\"text-danger\">? a period needs Ramp hig lim &gt; Ramp low lim</small>");
+    }else if ( period === 0 ){
       txt=" OFF ";
     }else{
       oom = Math.floor(Math.log10(period)/3);
@@ -2066,12 +2063,12 @@
 
     $('#lock_ramp_step_text').html( txt   );
 
-    $('#lock_ramp_low_lim_text').html( "<small><b>" + (lock_ramp_low_lim/8192*1000).toFixed(0) + "&nbsp;mV</b></small>" );
-    $('#lock_ramp_hig_lim_text').html( "<small><b>" + (lock_ramp_hig_lim/8192*1000).toFixed(0) + "&nbsp;mV</b></small>" );
+    $('#lock_ramp_low_lim_text').html( "<small><b>" + toFixedNz(lock_ramp_low_lim/8192*1000, 0) + "&nbsp;mV</b></small>" );
+    $('#lock_ramp_hig_lim_text').html( "<small><b>" + toFixedNz(lock_ramp_hig_lim/8192*1000, 0) + "&nbsp;mV</b></small>" );
 
-    txt  =  "<p><b>" + ( (lock_ramp_hig_lim - lock_ramp_low_lim)/8192*1000 ).toFixed(0) + "&nbsp;mVpp</b>" ;
+    txt  =  "<p><b>" + toFixedNz( (lock_ramp_hig_lim - lock_ramp_low_lim)/8192*1000, 0 ) + "&nbsp;mVpp</b>" ;
     txt +=  " <br> " ;
-    txt +=  "<b>" + ( (lock_ramp_hig_lim + lock_ramp_low_lim)/2/8192*1000 ).toFixed(1) + "&nbsp;mVdc</b></p>" ;
+    txt +=  "<b>" + toFixedNz( (lock_ramp_hig_lim + lock_ramp_low_lim)/2/8192*1000, 1 ) + "&nbsp;mVdc</b></p>" ;
     $('#lock_ramp_text').html( txt );
 
     $('#lock_ramp_B_factor_text').html( "<small><b>" + (lock_ramp_B_factor/4096).toFixed(5) + "</b></small>" );
@@ -2082,7 +2079,7 @@
     var lpfs={0:'lock_lpf_F0_tau'   , 4:'lock_lpf_F0_order' };   // lock_in+pid_plus: only X & Y
 
     if (params.local){
-        for ( i in lpfs){
+        for ( var i in lpfs){
           // A <select> without selection (val() null) gives NaN: keep params.local and show its value again
           var lv = parseInt($('#'+lpfs[i]).val());
           if(isFinite(lv)) params.local[lpfs[i]] = lv;
@@ -2091,7 +2088,7 @@
 
         sendParams(true);
 
-        for ( i in lpfs){
+        for ( var i in lpfs){
           $('#'+lpfs[i]        ).blur();
         }
     }
@@ -2639,7 +2636,9 @@
 
   // Number inputs (input_number) whose text is converted by a parser (units): see numberInputValue()
   var input_unit_parsers = { lock_lock_trig_time_val: parseTrigTime, lock_lock_trig_val: parseTrigLevel,
-                             lock_lia_phase: parseLiaPhase };   // lock_in+pid_plus: "90 deg"
+                             lock_lia_phase: parseLiaPhase,     // lock_in+pid_plus: "90 deg"
+                             // v2.2.0-rc2: Ramp period in steps or "10 ms" (late binding: rampStepParseField() is in [RAMP UI])
+                             lock_ramp_step: function(str) { return rampStepParseField(str); } };
 
   // Last values shown by lock_ctrl_update() (they were implicit globals, created by its first call)
   var trig_time, trig_val, aux_trig_type;
@@ -2689,7 +2688,7 @@
     if ( isNaN(trig_val) )
       $('#lock_lock_trig_val_text').html( "<small class=\"text-danger\">? counts (1 V = 8192) or a voltage with units: V, mV</small>" ) ;
     else
-      $('#lock_lock_trig_val_text').html( "<small><b>V<sub>trg</sub>&nbsp;=&nbsp;" + (trig_val/8192*1000).toFixed(0) + "&nbsp;mV</b></small>" ) ;
+      $('#lock_lock_trig_val_text').html( "<small><b>V<sub>trg</sub>&nbsp;=&nbsp;" + toFixedNz(trig_val/8192*1000, 0) + "&nbsp;mV</b></small>" ) ;
 
 
     switch(lock_ctrl_aux_trig_type) {
@@ -2866,7 +2865,7 @@
         vectxt_py+="##################################################\n\n";
         vectxt_py+="t1  = array([ ";
 
-        for (i = 0; i < plot.getData()[0].data.length; i++) {
+        for (var i = 0; i < plot.getData()[0].data.length; i++) {
             addnum  = plot.getData()[0].data[i][0].toFixed(3);
             if(addnum.length<8)
               addnum = " ".repeat(8-addnum.length) + addnum ;
@@ -2878,7 +2877,7 @@
         vectxt_py += " ]) ;\n\n";
 
         vectxt_py+="ch1 = array([ ";
-        for (i = 0; i < plot.getData()[0].data.length; i++) {
+        for (var i = 0; i < plot.getData()[0].data.length; i++) {
             addnum  = plot.getData()[0].data[i][1].toFixed(3);
             if(addnum.length<8)
               addnum = " ".repeat(8-addnum.length) + addnum ;
@@ -2893,7 +2892,7 @@
         vectxt_py+="# Channel 2 data\n";
         vectxt_py+="##################################################\n\n";
         vectxt_py+="t2  = array([ ";
-        for (i = 0; i < plot.getData()[1].data.length; i++) {
+        for (var i = 0; i < plot.getData()[1].data.length; i++) {
             addnum  = plot.getData()[1].data[i][0].toFixed(3);
             if(addnum.length<8)
               addnum = " ".repeat(8-addnum.length) + addnum ;
@@ -2905,7 +2904,7 @@
         vectxt_py += " ]) ;\n\n";
 
         vectxt_py+="ch2 = array([ ";
-        for (i = 0; i < plot.getData()[1].data.length; i++) {
+        for (var i = 0; i < plot.getData()[1].data.length; i++) {
             addnum  = plot.getData()[1].data[i][1].toFixed(3);
             if(addnum.length<8)
               addnum = " ".repeat(8-addnum.length) + addnum ;
@@ -2942,7 +2941,7 @@
         vectxt_mat+="%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n\n";
         vectxt_mat+="t1  = [ ";
 
-        for (i = 0; i < plot.getData()[0].data.length; i++) {
+        for (var i = 0; i < plot.getData()[0].data.length; i++) {
             addnum  = plot.getData()[0].data[i][0].toFixed(3);
             if(addnum.length<8)
               addnum = " ".repeat(8-addnum.length) + addnum ;
@@ -2954,7 +2953,7 @@
         vectxt_mat += " ] ;\n\n";
 
         vectxt_mat+="ch1 = [ ";
-        for (i = 0; i < plot.getData()[0].data.length; i++) {
+        for (var i = 0; i < plot.getData()[0].data.length; i++) {
             addnum  = plot.getData()[0].data[i][1].toFixed(3);
             if(addnum.length<8)
               addnum = " ".repeat(8-addnum.length) + addnum ;
@@ -2969,7 +2968,7 @@
         vectxt_mat+="% Channel 2 data\n";
         vectxt_mat+="%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n\n";
         vectxt_mat+="t2  = array([ ";
-        for (i = 0; i < plot.getData()[1].data.length; i++) {
+        for (var i = 0; i < plot.getData()[1].data.length; i++) {
             addnum  = plot.getData()[1].data[i][0].toFixed(3);
             if(addnum.length<8)
               addnum = " ".repeat(8-addnum.length) + addnum ;
@@ -2981,7 +2980,7 @@
         vectxt_mat += " ] ;\n\n";
 
         vectxt_mat+="ch2 = array([ ";
-        for (i = 0; i < plot.getData()[1].data.length; i++) {
+        for (var i = 0; i < plot.getData()[1].data.length; i++) {
             addnum  = plot.getData()[1].data[i][1].toFixed(3);
             if(addnum.length<8)
               addnum = " ".repeat(8-addnum.length) + addnum ;
@@ -3007,7 +3006,7 @@
     if ($('#btn_ch' + 2).data('checked'))
       vectxt_csv+="t2      ,ch2     \n";
 
-    for (i = 0; i < plot.getData()[0].data.length; i++) {
+    for (var i = 0; i < plot.getData()[0].data.length; i++) {
       if ($('#btn_ch' + 1).data('checked')) {
         addnum  = plot.getData()[0].data[i][0].toFixed(3);
         if(addnum.length<8)
@@ -3565,6 +3564,31 @@
   function rampFreqOfP(p) {
     return rampFreqOf(p.lock_ramp_step, Number(p.lock_ramp_hig_lim) - Number(p.lock_ramp_low_lim), p.lock_ramp_sawtooth);
   }
+  // v2.2.0-rc2: step (float32 integer 0 .. ramp_step_max, as the register gets it) of the period T_s (seconds, one
+  // whole period as rampPeriodCycles(): T = N (step+1) 8 ns) for an amplitude amp (= high - low) and waveform saw:
+  // the nearest period that reaches the register, clamped to the possible range. NaN if T_s or amp are not valid.
+  function rampStepForPeriod(T_s, amp, saw) {
+    var n = rampStepsPerPeriod(amp, saw);
+    T_s = Number(T_s);
+    if(!(n > 0) || !(T_s >= 0) || !isFinite(T_s)) return NaN;
+    var x = Math.min(ramp_step_max, Math.max(0, T_s * ramp_fclk / n - 1));
+    return Math.fround(Math.round(x));
+  }
+  // v2.2.0-rc2: text of the Ramp period field (lock_ramp_step) -> step. A number: steps (integer, clamped to
+  // 0 .. ramp_step_max and rounded as the float32 register); with units s / seg / ms / us: the period of the whole
+  // ramp (rampStepForPeriod()), which depends on amp (= high - low) and saw. NaN if not valid (or a period with amp <= 0).
+  function rampParseStep(str, amp, saw) {
+    var m = String(str === undefined || str === null ? '' : str).trim().replace(',', '.')
+              .match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)\s*([a-z\u00b5\u03bc]*)$/i);
+    if(!m) return NaN;
+    var v = parseFloat(m[1]), u = m[2].toLowerCase();
+    if(!isFinite(v) || v < 0) return NaN;
+    if(u === '' || u === 'step' || u === 'steps' || u === 'tick' || u === 'ticks')
+      return Math.fround(Math.min(ramp_step_max, Math.round(v)));
+    var mult = { 's': 1, 'seg': 1, 'ms': 1e-3, 'us': 1e-6, '\u00b5s': 1e-6, '\u03bcs': 1e-6 }[u];
+    if(mult === undefined) return NaN;
+    return rampStepForPeriod(v * mult, amp, saw);
+  }
   // largest / smallest frequency for an amplitude (step 0 / ramp_step_max)
   function rampFreqLimits(amp, saw) { return [rampFreqOf(ramp_step_max, amp, saw), rampFreqOf(0, amp, saw)]; }
   // step whose frequency is the nearest one to f (in Hz), among the steps that reach the register (0 .. ramp_step_max,
@@ -3755,13 +3779,22 @@
   var ramp_f_shown = {};                            // text written to each field by rampFreqShow() (unchanged = no edit)
   var ramp_ls = { on: false, key: '', xmax_s: NaN };   // Lock osc. screen (xmax_s: the last window applied)
 
+  // v2.2.0-rc2: parser of the Ramp period field (input_unit_parsers): steps, or a period with units for the limits of the
+  // fields of the period tab (params.local if they are not valid) and the waveform of params.local
+  function rampStepParseField(str) {
+    var p = params.local || {};
+    var low = parseLocalFloat(String($('#lock_ramp_low_lim').val())), hig = parseLocalFloat(String($('#lock_ramp_hig_lim').val()));
+    if(!isFinite(low) || !isFinite(hig)) { low = Number(p.lock_ramp_low_lim); hig = Number(p.lock_ramp_hig_lim); }
+    return rampParseStep(str, hig - low, p.lock_ramp_sawtooth);
+  }
+
   function rampFmtSI(v, unit, digits) {
     if(!isFinite(v) || v === 0) return '-';
     var oom = Math.floor(Math.log10(Math.abs(v)) / 3);
     oom = Math.max(-4, Math.min(4, oom));
     return (v / Math.pow(10, 3 * oom)).toFixed(digits === undefined ? 2 : digits) + '&nbsp;' + units[oom.toString()].replace('&nbsp;', '') + unit;
   }
-  function rampMv(counts, digits) { return (counts / 8192 * 1000).toFixed(digits === undefined ? 0 : digits) + '&nbsp;mV'; }
+  function rampMv(counts, digits) { return toFixedNz(counts / 8192 * 1000, digits === undefined ? 0 : digits) + '&nbsp;mV'; }
   function rampFieldWhich(id) { return { ramp_f_freq: 'freq', ramp_f_amp: 'amp', ramp_f_off: 'off' }[id]; }
 
   function rampTabSet(name, no_save) {
@@ -5390,6 +5423,7 @@
       $(that).val(params.local[iname]);
     }
     if(input_unit_parsers[iname]) lock_ctrl_update();   // .val() does not fire 'input': refresh T / Vtrg
+    if(iname == 'lock_ramp_step') lock_ramp_step_update();   // v2.2.0-rc2: "10 ms" rewritten in steps: tau / f
     editRefocusCheck(event);
     user_editing = false;
   }
@@ -6125,7 +6159,7 @@
         continue;
       }
 
-      i = Math.min(l, dsets.length - 1);
+      var i = Math.min(l, dsets.length - 1);
 
       filtered.push({ color: dsets[i].color, label: dsets[i].label, data: [] });
 
@@ -6243,6 +6277,9 @@
 
   function singleUpdate() {
     lockCaptureLeave('single');  // v2.3.14: new acquisition with the scope settings saved before the capture
+    // v2.2.0-rc2 (user): Single ends Lock osc. screen too, as the other changes of the scope trigger (trigger and window
+    // kept, full time zoom back: rampLockScreenOff())
+    if(typeof rampLockScreenOff === 'function') rampLockScreenOff();
     if(! autorun) {
       single_seq++;              // v2.3.18: its acquisition is waited for with fast polling (see single_poll_ms)
       sendParams(true, true, true);
@@ -6970,7 +7007,7 @@
     }
 
     // check if name is repeated
-    for(i in params.storage){
+    for(var i in params.storage){
       if(name==params.storage[i].name) {
         console.log('config_save_storage: Storage name repeated - ' + params.storage[i].name ) ;
         alert("Error: Storage name repeated");
@@ -6980,7 +7017,7 @@
 
     // create new element
     var tmp_storage_elem = {'name':name , 'datetime':new Date().toJSON(), 'data':{} };
-    for(i in config_params_keys){
+    for(var i in config_params_keys){
       if(params.local[ config_params_keys[i] ]!= null )
         tmp_storage_elem.data[ config_params_keys[i] ] = params.local[ config_params_keys[i] ];
     }
@@ -7188,7 +7225,7 @@
     var txt='<table class="table text-left">';
     txt += '<thead><tr><th>Number</th><th>Name</th><th>DateTime</th><th colspan="3">Actions</th></tr></thead>';
     txt += '<tbody>';
-    for(i in params.storage){
+    for(var i in params.storage){
       txt += '<tr>';
       txt += '<td>' + $("<div />").text( i ).html() + '</td>';
       txt += '<td>' + $("<div />").text( params.storage[i].name ).html().replace('_','_<wbr>') + '</td>';
@@ -7202,7 +7239,7 @@
 
     $("#config_storage_table").html(txt);
     var save_text = "";
-    for(i in params.storage){
+    for(var i in params.storage){
       save_text = JSON.stringify(params.storage[i]);
       $('#btn_save_config_file_'+i)[0].download = params.storage[i].name + ".json";
       $('#btn_save_config_file_'+i)[0].href     = "data:text/text;charset=utf-8," + encodeURIComponent(save_text);
@@ -7217,7 +7254,7 @@
 
     // create new element
     var tmp_storage_elem = {'name':name , 'datetime':new Date().toJSON(), 'data':{} };
-    for(i in config_params_keys){
+    for(var i in config_params_keys){
       if(params.local[ config_params_keys[i] ]!= null )
         tmp_storage_elem.data[ config_params_keys[i] ] = params.local[ config_params_keys[i] ];
     }
@@ -7250,7 +7287,7 @@
       var tmp_storage_elem = JSON.parse(text);
 
       // check if name is repeated
-      for(i in params.storage){
+      for(var i in params.storage){
         if(tmp_storage_elem.name==params.storage[i].name) {
           console.log('config_save_storage: Storage name repeated - ' + params.storage[i].name ) ;
           return -1;
@@ -8560,9 +8597,9 @@
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
                           <label for="lock_ramp_step" class="col-xs-4 control-label"
-                            data-toggle="tooltip" data-placement="right" title="Sets Ramp Period in a way I should tell you"> Ramp period: </label>
+                            data-toggle="tooltip" data-placement="right" title="Speed of the ramp: one count every (steps+1) clock ticks of 8 ns. Write steps (0 .. 2147483520) or the whole period with units, e.g. 10 ms or 0.5 s (converted to steps). The period also depends on the limits and the mode: T = N (steps+1) 8 ns, N = 2 (hig-low) in triangle, (hig-low)+1 in sawtooth. Click: help"> Ramp period: </label>
                           <div class="col-xs-4 col-sm-8">
-                            <input type="number" autocomplete="off" class="form-control" value="0" id="lock_ramp_step" step="1" min="0" max="4294967295">
+                            <input type="text" autocomplete="off" spellcheck="false" class="form-control" value="0" id="lock_ramp_step" step="1" min="0" max="2147483520" title="Speed of the ramp: one count every (steps+1) clock ticks of 8 ns. Write steps (0 .. 2147483520) or the whole period with units, e.g. 10 ms or 0.5 s (converted to steps). The period also depends on the limits and the mode: T = N (steps+1) 8 ns, N = 2 (hig-low) in triangle, (hig-low)+1 in sawtooth.">
                             <span style="display: none;" class="input-group-btn" id="lock_ramp_step_apply">
                               <button type="button" class="btn btn-primary btn-lg"><span class="glyphicon glyphicon-ok-circle"></span></button>
                             </span>
