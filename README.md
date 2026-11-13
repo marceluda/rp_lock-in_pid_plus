@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **2.2.0** (package `archive/lock_in+pid_plus-2.2.0-18-devbuild`; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
+this repository). Current version: **2.2.1** (package `archive/lock_in+pid_plus-2.2.1-19-devbuild`; 2.2.1 fixes the Force X of a retried POST; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
 
 What changes with respect to `lock_in+pid_harmonic`:
 
@@ -55,7 +55,7 @@ What changes with respect to `lock_in+pid_harmonic`:
 Documentation of this App: [doc/](doc/README.md) — the reference in [App.md](doc/App.md#lock-in-reference),
 [Usage.md](doc/Usage.md#lock-in-reference), [FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus) and
 [Remote.md](doc/Remote.md#lock-in-reference-frequency-harmonic-external-reference). Design decisions and tests:
-[CHANGELOG](CHANGELOG.md) (v2.2.0 with its rc1 … rc4, v2.1.0, v2.0.x, v0.9.x). Installation: [below](#installation) (`upload_app.sh`).
+[CHANGELOG](CHANGELOG.md) (v2.2.1, v2.2.0 with its rc1 … rc4, v2.1.0, v2.0.x, v0.9.x). Installation: [below](#installation) (`upload_app.sh`).
 The rest of this README is the one of `lock_in+pid_harmonic` (the App this one comes from); its "Current version"
 2.3.30 is the one of the base App.
 

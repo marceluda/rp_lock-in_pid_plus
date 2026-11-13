@@ -1,5 +1,36 @@
 # lock_in+pid_plus
 
+## v2.2.1 (2026-11-13)
+
+Bug fix of *Force X* (web page only, `index.html`; FPGA `fpga.bit.bin` `f4a55f64…` and C controller the same as 2.2.0 /
+2.1.0). Package **2.2.1-19-devbuild**. Bug found by testAgent in lock_in+pid 2.2.16 (Force X 19 of 21) and in h2 2.4.14
+(27 of 28), same code as here: `reportes/lock-in_pid/2026-11-13_1806_v2216.md`.
+- **Fixed — the 2nd click of Reset Zoom lost when the POST of the 1st one is retried.** nginx hangs ~2 s every ~3 min
+  ("Cautious mode ON"). If the POST of the 1st click (0 … T) falls in one of those hangs it gets no answer in
+  `post_chunk_timeout` (2 s) and `postParamsChunks()` sends the same body again; the 2nd click (0 … T/2) comes
+  meanwhile and its POST waits. The answer of the retry (`forcex_flag` 1 with 0 … T in the new units) was applied by
+  `sendParams()` as any forceX: the axis went back to 0 … T, `loadParams()` (it does not keep a window from t = 0) gave
+  the window of the server to `params.local`, and the waiting POST sent 0 … T again: T/2 never reached the server.
+  Now (`[FORCEX]` block):
+  - the answer of a POST during which the page set the X window itself (`xwin_gen` moved since that POST started) does
+    not set the window: `forceXStaleKeep()` keeps the window of the page, converted to the time units of the answer
+    (the server is in them already), and `xwin_resend` makes the next POST send it (even with no other change; the
+    anti-loop guard lets it through);
+  - while the page has a window that no POST has sent yet (`xwin_pending`) no forceX of a GET /data is applied (a GET
+    started after the 2nd click and answered before the retry did the same), and a forceX of a GET that is not applied
+    does not change the time units of the page (`forceXUnitsKeep()`), so the axis is always in `params.local.time_units`.
+  - The retry keeps the same body on purpose (not rebuilt from `params.local`): the timed-out POST may have been
+    served and the server may be in other units already (a newer `xmin`/`xmax` in the old units would be read in the
+    new ones); `src/main.c` answers the same `xmin`/`xmax` with the forced window while `forcex_state` is 1.
+- **Fixed — a parameter changed back to its previous value during a POST in flight was lost.** The retry (or any slow
+  POST) carries e.g. kp 150 while the server still has 100; the user sets 100 again; a GET /data answered meanwhile
+  (with 100) made it look already on the server, and the answer of the POST put 150 back. Now `post_sent` (the params of
+  the POST in flight): for those keys a GET answer does not replace `params.local` and `unsent_base` keeps the sent
+  value, so the change is still unsent when the POST is answered. A different new value was already kept before.
+- Tests: `test/forcex_race_sim.js` case 5 (POST that times out + retry + 2nd click during the wait, 12 runs: timed-out
+  POST lost / served at the end of the hang / plus a GET with the new units before the answer of the retry; kp changed
+  during the wait, also back to the old value): 12/12 (`--old` on 2.2.0 fails 5c 12/12 and 5e).
+
 ## v2.2.0 (2026-11-13)
 
 Release: the code of **rc4** (`b263479`), package **2.2.0-18-devbuild**, tested on RP2
