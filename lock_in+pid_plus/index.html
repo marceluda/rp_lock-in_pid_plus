@@ -35,8 +35,15 @@
        .label is nowrap and was cut at the border) */
     .label.lia-warn { display: inline-block; max-width: 100%; white-space: normal; text-align: center; line-height: 1.4; }
     /* v2.2.0: tabs of the Ramp Controller (period | freq), see [RAMP UI] */
-    .nav-tabs.ramp-tabs { margin-bottom: 10px; }
+    .nav-tabs.ramp-tabs { margin-bottom: 0; }
     .nav-tabs.ramp-tabs > li > a { padding: 4px 16px; }
+    /* v2.2.0-rc3 (user): the content of the active tab is closed by the line of the tabs (Bootstrap .nav-tabs: 1px
+       #dddddd) on the sides and below, so it is clear which controls change with the tab. The tabs and the box span
+       the whole row (their column has no side padding); inside, the columns have 1px less of side padding, so the
+       form-groups (margin -15px) keep the width they had and the inputs do not change. */
+    .ramp-tabs-head { padding-left: 0; padding-right: 0; }
+    .ramp-tab-pane { clear: both; border: 1px solid #dddddd; border-top: 0; padding-top: 10px; margin-bottom: 10px; }
+    .ramp-tab-pane > .panel-group { padding-left: 14px; padding-right: 14px; }
     /* v2.3.22: cursor of the scope while SHIFT (wheel: X only) or ALT (wheel: Y only) is down, see [PLOT WHEEL] */
     #plot_holder.wheel-zoom-x, #plot_holder.wheel-zoom-x * { cursor: ew-resize !important; }
     #plot_holder.wheel-zoom-y, #plot_holder.wheel-zoom-y * { cursor: ns-resize !important; }
@@ -487,6 +494,7 @@
       var nearest = $(this).data('nearest');
 
       if(nearest && plot) {
+        if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3: a zoom by hand, Reset Zoom starts again
         var options = plot.getOptions();
         var axes = plot.getAxes();
         var min = (options.xaxes[0].min !== null ? options.xaxes[0].min : axes.xaxis.min);
@@ -529,6 +537,7 @@
       var nearest = $(this).data('nearest');
 
       if(nearest && plot) {
+        if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3: a zoom by hand, Reset Zoom starts again
         var options = plot.getOptions();
         var axes = plot.getAxes();
         var min = (options.yaxes[0].min !== null ? options.yaxes[0].min : axes.yaxis.min);
@@ -1707,6 +1716,7 @@
       var f_keep = (saw ? rampSawtoothKeep() : NaN);   // v2.2.0: frequency kept (freq tab / Lock osc. screen)
       params.local[this.id] = ($(this).is(':checked') ? 1 : 0);
       if(saw) rampSawtoothChanged(f_keep);
+      if(/^lock_ramp_/.test(this.id)) if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3: a change of the ramp
       sendParams();
     });
 
@@ -3494,17 +3504,24 @@
   // covers it): a period longer than the memory at the current Dec takes a larger Dec (coarser), a shorter one a
   // smaller Dec (finer), as a zoom does. Windows longer than the longest memory (68.72 s, Dec 524288) are clamped
   // to it. Y: -1 V .. +1 V, or -8192 .. 8192 (ADC counts) in raw mode.
-  // Returns { xmin_s, xmax_s, ymin, ymax, source: 'ramp' | 'mod' | 'memory', period_s, dec, clamped }.
-  function resetZoomWindow(p, time_range) {
+  // v2.2.0-rc3: half (true): with Ext Trig = Scan floor (2) and a triangle, the rising half of the ramp only,
+  // 0 .. T/2 (gen_ramp.v, triangle: after the scan floor the ramp always rises from low to high, whatever Scan
+  // direction, which only reverses the slope for one moment when it is changed; see resetZoomHalfOk()). It ends half a
+  // period before the next floor, so slow scans need no 0.98 (rearm false). Otherwise (sawtooth, another Ext Trig,
+  // no ramp) half is ignored: the window of one period / memory as above.
+  // Returns { xmin_s, xmax_s, ymin, ymax, source: 'ramp' | 'mod' | 'memory', period_s (the whole period), dec, clamped,
+  // rearm, half (the window is the rising half) }.
+  function resetZoomWindow(p, time_range, half) {
     var tsw = Number(p.lock_trig_sw), cyc = 0, source = 'memory';
     if(tsw == 2 || tsw == 4) { cyc = rampPeriodCycles(p); if(cyc > 0) source = 'ramp'; }
     else if(tsw == 8)        { cyc = modPeriodCycles(p);  if(cyc > 0) source = 'mod';  }
     var tr = Math.round(Number(time_range));
     if(!(tr >= 0 && tr < scope_dec_list.length)) tr = 0;
     var period_s = (source === 'memory' ? scope_mem_s * scope_dec_list[tr] : cyc * 8e-9);
+    half = !!half && source === 'ramp' && tsw == 2 && !Number(p.lock_ramp_sawtooth);
     // v2.3.23: slow scan: the window ends a bit before the next trigger (see reset_zoom_long_s)
-    var win_s = period_s, rearm = false;
-    if(source !== 'memory' && period_s >= reset_zoom_long_s) {
+    var win_s = (half ? period_s / 2 : period_s), rearm = false;
+    if(!half && source !== 'memory' && period_s >= reset_zoom_long_s) {
       win_s = period_s - Math.max(period_s * reset_zoom_rearm_frac, reset_zoom_rearm_min_s);
       rearm = true;
     }
@@ -3516,8 +3533,37 @@
     var raw = !!Number(p.lock_osc_raw_mode);
     return { xmin_s: 0, xmax_s: Math.min(win_s, mem_s * (1 - reset_zoom_margin)),
              ymin: (raw ? -8192 : -1), ymax: (raw ? 8192 : 1),
-             source: source, period_s: period_s, dec: scope_dec_list[i], clamped: clamped, rearm: rearm };
+             source: source, period_s: period_s, dec: scope_dec_list[i], clamped: clamped, rearm: rearm, half: half };
   }
+
+  // v2.2.0-rc3 (user): Reset Zoom with Source External, Ext Trig = Scan floor and a triangle ramp (without Lock osc.
+  // screen): the first click gives one whole period (as before); a second click right after it, with the zoom not
+  // touched by hand, gives the rising half (resetZoomWindow(.., true)); while the zoom is not touched, each click
+  // alternates whole / half. Any zoom by hand (box, wheel with or without SHIFT / ALT, X / Y buttons, Autoscale,
+  // presets: resetZoomCycleBreak()) and any change of the ramp or of the trigger (the key below; also from another
+  // client or a config) starts the cycle again: the next click gives the whole period. The window that the last
+  // click set is also compared with the one on the plot (any other change of X that did not call the break).
+  // Sawtooth, Scan ceil, other Ext Trig or Source: Reset Zoom as before (always one period / memory).
+  var reset_zoom_cycle = { key: '', half: false, xmin_s: NaN, xmax_s: NaN };   // key '': no cycle
+  function resetZoomHalfOk(p) {
+    return Number(p.trig_source) == 2 && Number(p.lock_trig_sw) == 2 && !Number(p.lock_ramp_sawtooth) && rampPeriodCycles(p) > 0;
+  }
+  function resetZoomCycleKey(p) {
+    return [p.trig_source, p.trig_mode, p.lock_trig_sw, p.lock_ramp_step, p.lock_ramp_low_lim, p.lock_ramp_hig_lim, p.lock_ramp_sawtooth]
+             .map(function(v) { return Number(v); }).join(',');
+  }
+  // true: this click gives the half period (x0_s .. x1_s: the window on the plot now, in seconds)
+  function resetZoomCycleNext(p, x0_s, x1_s) {
+    var c = reset_zoom_cycle;
+    if(!c.key || !resetZoomHalfOk(p) || c.key !== resetZoomCycleKey(p)) return false;
+    var w = c.xmax_s - c.xmin_s, tol = 1e-3 * w;
+    if(!(w > 0) || !(Math.abs(x0_s - c.xmin_s) <= tol) || !(Math.abs(x1_s - c.xmax_s) <= tol)) return false;
+    return !c.half;
+  }
+  function resetZoomCycleSet(p, half, xmin_s, xmax_s) {
+    reset_zoom_cycle = { key: (resetZoomHalfOk(p) ? resetZoomCycleKey(p) : ''), half: !!half, xmin_s: xmin_s, xmax_s: xmax_s };
+  }
+  function resetZoomCycleBreak() { reset_zoom_cycle.key = ''; }
   // v2.3.23: clears the plotted trace and drops the data of the GET /data in flight and of those started before the
   // answer of the next POST (plot_epoch)
   function plotClearStale() {
@@ -3721,12 +3767,13 @@
   }
   // "Lock osc. screen": a time zoom of the plot to the window a_s .. b_s (seconds after the scan floor) -> new
   // limits that make the ramp scan the zone of values that the ramp had in that window, at the frequency f_keep
-  // (step recomputed). The plot shows one period 0 .. T:
-  //   sawtooth: the values at a_s and b_s of the straight line (also outside 0 .. T: zoom out / pan widen or move
-  //             the scan);
-  //   triangle: zoom in (b_s - a_s < T): the lowest and highest values that the (periodic) triangle has in the
-  //             window, as they are seen on the scope (its ends, and the top / floor if one is inside); zoom out
-  //             (b_s - a_s >= T, the scope would show the same full scan): the same center, amplitude x (b_s - a_s)/T.
+  // (step recomputed: the frequency of the whole period, N = 2 (high - low) in triangle).
+  //   sawtooth: the plot shows one period 0 .. T; the values at a_s and b_s of the straight line (also outside
+  //             0 .. T: zoom out / pan widen or move the scan);
+  //   triangle (v2.2.0-rc3, user): the plot shows the rising half 0 .. T/2 only (scan floor -> high; gen_ramp.v
+  //             always rises after the floor, whatever Scan direction): the straight line of that rise, low at t = 0
+  //             and high at t = T/2, at a_s and b_s (also outside 0 .. T/2: zoom out / pan). Before (rc1 / rc2) the
+  //             plot showed the whole triangle and the extremes of the periodic triangle in the window were taken.
   // The result is limited to -8192 .. 8191 with at least 1 count. null: not possible (no ramp, empty window).
   // Returns { low, hig, step, f_keep }.
   function rampZoomToLims(p, a_s, b_s, f_keep) {
@@ -3738,15 +3785,10 @@
     if(Number(p.lock_ramp_sawtooth)) {
       var va = rampValueAt(p, a_s), vb = rampValueAt(p, b_s);
       lo = Math.min(va, vb); hi = Math.max(va, vb);
-    } else if(b_s - a_s >= T) {
-      var c = (hig + low) / 2, na = amp * (b_s - a_s) / T;
-      lo = c - na / 2; hi = c + na / 2;
     } else {
-      // the values the triangle (periodic) has in the window: its ends, and a top (k+1/2) T or a floor k T inside
-      var v1 = rampValueAt(p, a_s), v2 = rampValueAt(p, b_s);
-      lo = Math.min(v1, v2); hi = Math.max(v1, v2);
-      if(Math.floor(b_s / T - 0.5) >= Math.ceil(a_s / T - 0.5)) hi = hig;
-      if(Math.floor(b_s / T) >= Math.ceil(a_s / T)) lo = low;
+      // rising half: v(t) = low + amp t / (T/2)
+      lo = low + amp * a_s / (T / 2);
+      hi = low + amp * b_s / (T / 2);
     }
     lo = Math.round(lo); hi = Math.round(hi);
     lo = Math.min(ramp_lim_max - 1, Math.max(ramp_lim_min, lo));
@@ -3874,6 +3916,7 @@
   function rampSetRegs(step, low, hig, no_send) {
     var p = params.local;
     var changed = (Number(p.lock_ramp_step) !== step || Number(p.lock_ramp_low_lim) !== low || Number(p.lock_ramp_hig_lim) !== hig);
+    if(changed) resetZoomCycleBreak();   // v2.2.0-rc3: a change of the ramp starts Reset Zoom again
     p.lock_ramp_step = step; p.lock_ramp_low_lim = low; p.lock_ramp_hig_lim = hig;
     $('#lock_ramp_step').val(step); $('#lock_ramp_low_lim').val(low); $('#lock_ramp_hig_lim').val(hig);
     lock_ramp_step_update();
@@ -3937,13 +3980,18 @@
   // A field of the period tab was sent (numberInputBlur / numberInputInput / ScrollIncrement): the scope window of
   // Lock osc. screen follows (the caller sends)
   function rampParamEdited(id) {
-    if(id === 'lock_ramp_step' || id === 'lock_ramp_low_lim' || id === 'lock_ramp_hig_lim') rampLockScreenSync(false);
+    if(id === 'lock_ramp_step' || id === 'lock_ramp_low_lim' || id === 'lock_ramp_hig_lim') {
+      resetZoomCycleBreak();   // v2.2.0-rc3: a change of the ramp starts Reset Zoom again
+      rampLockScreenSync(false);
+    }
   }
 
   // ---- Lock osc. screen -----------------------------------------------------------------------------------------
   // On: the scope triggers on the scan floor (Ext Trig = Scan floor, Source External, Mode Normal) with the window of one period of the ramp
   // (resetZoomWindow() with Scan floor: 0 .. T; slow scans (T >= 1.5 s, long acquisitions read while they are written
   // by src/worker.c): 0 .. 0.98 T so that every scan is acquired; longer than 68.7 s: clamped to the longest memory).
+  // v2.2.0-rc3 (user): in triangle the window is the rising half only, 0 .. T/2 (floor -> high; it ends T/2 before the
+  // next floor, so no 0.98), and the time zoom maps that half (rampZoomToLims()); in sawtooth one period as above.
   // The window follows the ramp (rampLockScreenSync(), when step / limits / waveform change: any tab, the wheel,
   // another client, a config load). The time zoom of the plot (SHIFT + wheel, box selection, X- / X+) does not
   // change the window: rampLockScreenFromX() turns it into new limits at the same frequency (rampZoomToLims()), and
@@ -3958,9 +4006,11 @@
   // the scope settings of Lock osc. screen).
   function rampLockScreenTakesX() { return ramp_ls.on && !!params.local && !lockCaptureActive(); }
 
+  // v2.2.0-rc3 (user): triangle: the rising half only, 0 .. T/2 (scan floor -> high, resetZoomWindow(.., true));
+  // sawtooth: one whole period as before
   function rampLockScreenWindow(p) {
     var q = $.extend({}, p, { lock_trig_sw: 2 });   // also before the answer of the POST that sets Scan floor
-    return resetZoomWindow(q, p.time_range);
+    return resetZoomWindow(q, p.time_range, true);
   }
 
   function rampLockScreenUi(w) {
@@ -3969,7 +4019,9 @@
       if(!w) w = rampLockScreenWindow(params.local);
       t = '<small>Scope on <b>Scan floor</b>, window 0 .. ' + rampFmtSI(w.xmax_s, 's', 3);
       if(w.source !== 'ramp') t += ' <span class="text-danger">(no ramp: high &le; low)</span>';
-      else if(w.clamped) t += ' <span class="text-warning">(longest memory, the period is ' + rampFmtSI(w.period_s, 's', 3) + ')</span>';
+      else if(w.clamped) t += ' <span class="text-warning">(longest memory, the ' + (w.half ? 'half ' : '') + 'period is ' +
+                              rampFmtSI(w.half ? w.period_s / 2 : w.period_s, 's', 3) + ')</span>';
+      else if(w.half) t += ' (rising half: T/2)';
       else if(w.rearm) t += ' (slow scan: 0.98&nbsp;T)';
       t += '<br>Time zoom (SHIFT+wheel, box, X&plusmn;) &rarr; ramp limits</small>';
     }
@@ -4025,7 +4077,7 @@
     $('#ramp_lock_screen').prop('checked', true);
     rampLockScreenSync(false, true);
     plotWheelCursor();
-    console.log('Lock osc. screen: on (Scan floor, window of one ramp period)');
+    console.log('Lock osc. screen: on (Scan floor, window of one ramp period; triangle: its rising half)');
     if(restart) runStop();
     sendParams(true, true);
     trigFromGraphMsg();
@@ -4601,6 +4653,7 @@
     if(!params.local) return false;
     a = Number(a);  b = Number(b);
     if(!oscSwName(a) || !oscSwName(b)) return false;
+    if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3 (user): presets start Reset Zoom again
     params.local.lock_oscA_sw = a;
     params.local.lock_oscB_sw = b;
     $('#lock_oscA_sw').val(a);
@@ -5114,6 +5167,7 @@
 
     // Selection
     plot_holder.on('plotselected', function(event, ranges) {
+      if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3: a zoom by hand, Reset Zoom starts again
 
       // v2.2.0: Lock osc. screen: Y zoomed here, X turned into ramp limits (rampLockScreenFromX())
       if(typeof rampLockScreenTakesX === 'function' && rampLockScreenTakesX()) {
@@ -5161,6 +5215,7 @@
 
       zoompan_timer = setTimeout(function() {
         zoompan_timer = null;
+        if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3: wheel / pan / touch zoom by hand, Reset Zoom starts again
 
         var xaxis = plot.getAxes().xaxis;
         if(typeof rampLockScreenTakesX === 'function' && rampLockScreenTakesX()) { rampLockScreenFromX(xaxis.min, xaxis.max); return; }   // v2.2.0
@@ -5281,6 +5336,7 @@
     if(mode === 'xy' && typeof rampLockScreenTakesX === 'function' && rampLockScreenTakesX()) mode = 'y';   // v2.2.0: Lock osc. screen: time zoom only with SHIFT
     var r = plotWheelZoom(mode, event.pageX - off.left, event.pageY - off.top, dir > 0);
     if(r.x || r.y) {
+      if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3: also ALT (Y only)
       updateRanges();
       updateTriggerSlider();
     }
@@ -5348,6 +5404,9 @@
     // v2.2.0: the user picks another scope trigger: Lock osc. screen ends (the choice is kept)
     if((param_name == 'trig_source' || param_name == 'lock_trig_sw' || param_name == 'trig_mode') && typeof rampLockScreenOff === 'function')
       rampLockScreenOff();
+    // v2.2.0-rc3: a change of the trigger by the user starts Reset Zoom again (whole period), also when it comes back
+    // to the same value before the next click
+    if(param_name == 'trig_source' || param_name == 'lock_trig_sw' || param_name == 'trig_mode' || param_name == 'trig_edge') if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();
     // v2.3.14: the user takes the scope trigger during a capture: it ends, the other settings are restored
     if(param_name == 'trig_source' || param_name == 'lock_trig_sw') {
       if(lockCaptureLeave(param_name)) { do_get = true; restart = true; }
@@ -6325,6 +6384,7 @@
     if(! plot) {
       return;
     }
+    if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3: a zoom by hand (Y), Reset Zoom starts again
 
     var options = plot.getOptions();
     var axes = plot.getAxes();
@@ -6382,8 +6442,15 @@
     // Y -1..1 V (raw mode -8192..8192). Before, X went to 0..130 us (Dec 1, server reset of xmin/xmax = -1e6/1e6)
     // and Y to +-gui_reset_y_range/2 also in raw mode (+-1 count).
     var tr = (params.original && isFinite(params.original.time_range) ? params.original.time_range : params.local.time_range);
-    var w = resetZoomWindow(params.local, tr);
-    console.log('Reset zoom: ' + (w.source === 'ramp' ? 'ramp period' : (w.source === 'mod' ? 'modulation period' :
+    // v2.2.0-rc3: with Lock osc. screen, its window (the rising half in triangle); otherwise whole period / rising half
+    // alternating (resetZoomCycleNext())
+    var ls = (typeof ramp_ls !== 'undefined' && ramp_ls.on && typeof rampLockScreenWindow === 'function');
+    var tu = Number(params.local.time_units), fu = timeUnitFactor(isFinite(tu) ? tu : 0), xo = plot.getOptions().xaxes[0];
+    var half = !ls && resetZoomCycleNext(params.local, (xo.min !== null ? xo.min : Number(params.local.xmin)) / fu,
+                                         (xo.max !== null ? xo.max : Number(params.local.xmax)) / fu);
+    var w = (ls ? rampLockScreenWindow(params.local) : resetZoomWindow(params.local, tr, half));
+    console.log('Reset zoom: ' + (ls ? 'Lock osc. screen, ' : '') + (w.half ? 'rising half (0 .. T/2) of the ' : '') +
+                (w.source === 'ramp' ? 'ramp period' : (w.source === 'mod' ? 'modulation period' :
                 'one memory of the scope')) + ' ' + w.period_s.toPrecision(6) + ' s -> window 0 .. ' +
                 w.xmax_s.toPrecision(6) + ' s (Dec ' + w.dec + ')' + (w.clamped ? ', clamped to the longest memory' : '') +
                 (w.rearm && !w.clamped ? ' (slow scan: it ends before the next trigger, so that every scan is acquired)' : ''));
@@ -6397,6 +6464,8 @@
     // params.local.xmin/xmax and the plot x axis, in the current time units; the server picks the Dec from them and,
     // if the units change, answers with forceX in the new ones (as a zoom, Choose from graph or Config load)
     lockSetXWindow(w.xmin_s, w.xmax_s);
+    if(ls) { resetZoomCycleBreak(); ramp_ls.xmax_s = w.xmax_s; }
+    else resetZoomCycleSet(params.local, w.half, w.xmin_s, w.xmax_s);   // v2.2.0-rc3: the next click alternates
 
     $.extend(true, plot_options, { xaxis: { min: params.local.xmin, max: params.local.xmax } });
 
@@ -6432,6 +6501,7 @@
     if(! plot) {
       return;
     }
+    if(typeof resetZoomCycleBreak === 'function') resetZoomCycleBreak();   // v2.2.0-rc3
 
     params.local.xmin = 0;
     params.local.xmax = time_range_max[params.local.time_range];
@@ -7353,7 +7423,7 @@
         <button id="btn_autoscale_y" class="btn btn-primary btn-lg" data-autozoom="false" onclick="autoscaleY()" title="Rescales the Y axis to the data on the screen (in this page only: the scope settings do not change). It is not AUTO: it does not end a Capture Lock, so it can be used on a frozen capture.">
           <span class="glyphicon glyphicon-resize-vertical"></span> Autoscale
         </button>
-        <button class="btn btn-primary btn-lg" onclick="resetZoom()" title="X: one period of the ramp (Ext Trig = Scan floor / Scan ceil), one period of the reference (Ext Trig = ref. period) or one whole memory of the scope at the current Dec (otherwise), from t = 0. Y: -1 V .. 1 V (raw mode: -8192 .. 8192)">
+        <button class="btn btn-primary btn-lg" onclick="resetZoom()" title="X: one period of the ramp (Ext Trig = Scan floor / Scan ceil), one period of the reference (Ext Trig = ref. period) or one whole memory of the scope at the current Dec (otherwise), from t = 0. Source External + Scan floor + triangle: a second click (zoom not touched) gives the rising half of the ramp, and the clicks alternate. With Lock osc. screen: its window. Y: -1 V .. 1 V (raw mode: -8192 .. 8192)">
           <span class="glyphicon glyphicon-retweet"></span> Reset zoom
         </button>
         <div id="selzoompan" class="btn-group" data-toggle="buttons">
@@ -8586,7 +8656,7 @@
 
                 <div class="row">
                   <!-- v2.2.0: two ways of editing the ramp (tabs, only the active one is editable), see [RAMP UI] -->
-                  <div class="panel-group col-xs-12 col-sm-12 col-md-12">
+                  <div class="panel-group col-xs-12 col-sm-12 col-md-12 ramp-tabs-head">
                     <ul class="nav nav-tabs ramp-tabs" id="ramp_tabs">
                       <li class="active"><a href="#" data-ramp-tab="period" title="Ramp period (clock ticks), high and low limits (counts), as before">period</a></li>
                       <li><a href="#" data-ramp-tab="freq" title="Frequency, peak-to-peak amplitude and offset of the ramp">freq</a></li>
@@ -8596,10 +8666,9 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="lock_ramp_step" class="col-xs-4 control-label"
-                            data-toggle="tooltip" data-placement="right" title="Speed of the ramp: one count every (steps+1) clock ticks of 8 ns. Write steps (0 .. 2147483520) or the whole period with units, e.g. 10 ms or 0.5 s (converted to steps). The period also depends on the limits and the mode: T = N (steps+1) 8 ns, N = 2 (hig-low) in triangle, (hig-low)+1 in sawtooth. Click: help"> Ramp period: </label>
+                          <label for="lock_ramp_step" class="col-xs-4 control-label"> Ramp period: </label>
                           <div class="col-xs-4 col-sm-8">
-                            <input type="text" autocomplete="off" spellcheck="false" class="form-control" value="0" id="lock_ramp_step" step="1" min="0" max="2147483520" title="Speed of the ramp: one count every (steps+1) clock ticks of 8 ns. Write steps (0 .. 2147483520) or the whole period with units, e.g. 10 ms or 0.5 s (converted to steps). The period also depends on the limits and the mode: T = N (steps+1) 8 ns, N = 2 (hig-low) in triangle, (hig-low)+1 in sawtooth.">
+                            <input type="text" autocomplete="off" spellcheck="false" class="form-control" value="0" id="lock_ramp_step" step="1" min="0" max="2147483520">
                             <span style="display: none;" class="input-group-btn" id="lock_ramp_step_apply">
                               <button type="button" class="btn btn-primary btn-lg"><span class="glyphicon glyphicon-ok-circle"></span></button>
                             </span>
@@ -8649,9 +8718,9 @@
                     <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                       <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                         <div class="form-group">
-                          <label for="ramp_f_freq" class="col-xs-4 control-label" title="Frequency of the ramp (one whole period, from scan floor to scan floor). Hz, or with units: 2.5 kHz, 10 Hz, 500 mHz, 1e3. Enter (or leaving the field) applies it: the nearest frequency allowed by the integer Ramp period (lock_ramp_step) for the current Amp. p-p is set, and the field shows it. f = 125 MHz / (N (step+1)), N = 2 Amp (triangle) or Amp+1 (sawtooth). Wheel: +/- 1 Hz, SHIFT 10 Hz, CTRL 100 Hz, both 1000 Hz; where the integer step can not move that little, one step of the register (the smallest change possible).">Frequency:</label>
+                          <label for="ramp_f_freq" class="col-xs-4 control-label">Frequency:</label>
                           <div class="col-xs-8">
-                            <input type="text" autocomplete="off" class="form-control" value="" id="ramp_f_freq" title="Frequency of the ramp (one whole period, from scan floor to scan floor). Hz, or with units: 2.5 kHz, 10 Hz, 500 mHz, 1e3. Enter (or leaving the field) applies it: the nearest frequency allowed by the integer Ramp period (lock_ramp_step) for the current Amp. p-p is set, and the field shows it. f = 125 MHz / (N (step+1)), N = 2 Amp (triangle) or Amp+1 (sawtooth). Wheel: +/- 1 Hz, SHIFT 10 Hz, CTRL 100 Hz, both 1000 Hz; where the integer step can not move that little, one step of the register (the smallest change possible).">
+                            <input type="text" autocomplete="off" class="form-control" value="" id="ramp_f_freq">
                           </div>
                           <div class="col-xs-12 col-sm-12 text-center" style="clear: both;">
                             <div style="padding: 7px 0 0;" class="col-xs-12" id="ramp_f_freq_text"></div>
@@ -8711,7 +8780,7 @@
                   <div class="panel-group col-xs-12 col-sm-12 col-md-12">
                     <form class="form-horizontal" role="form" onsubmit="return false;" novalidate>
                       <div class="checkbox" style="padding-bottom: 4px;">
-                        <label class="group-label" title="Lock osc. screen: the scope triggers on the scan floor (Ext Trig = Scan floor, Source External, Mode Normal) and its window is fixed to one period of the ramp (0 .. T; slow scans of 1.5 s or more: 0 .. 0.98 T, as Reset zoom). The time zoom of the plot (SHIFT + wheel, a box selection, X- / X+) does not move the window: it sets the ramp high / low limits so that the scan covers the zone chosen, at the same frequency. The wheel without keys (or ALT) zooms Y only. Unchecking it leaves the trigger and the window as they are and gives back the full time zoom.">
+                        <label class="group-label" title="Lock osc. screen: the scope triggers on the scan floor (Ext Trig = Scan floor, Source External, Mode Normal) and its window is fixed to the rising half of the ramp in triangle (0 .. T/2, from the scan floor to the top) or to one period in sawtooth (0 .. T; slow scans of 1.5 s or more: 0 .. 0.98 T, as Reset zoom). The time zoom of the plot (SHIFT + wheel, a box selection, X- / X+) does not move the window: it sets the ramp high / low limits so that the scan covers the zone chosen, at the same frequency. The wheel without keys (or ALT) zooms Y only. Unchecking it leaves the trigger and the window as they are and gives back the full time zoom.">
                           <input type="checkbox" id="ramp_lock_screen">Lock osc. screen
                         </label>
                       </div>

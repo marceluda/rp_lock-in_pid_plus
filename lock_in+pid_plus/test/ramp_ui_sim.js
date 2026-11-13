@@ -16,6 +16,10 @@
 //      off: trigger and window kept.
 //   6. v2.2.0-rc2: Ramp period with units (s / ms / us) in triangle and sawtooth (T = N (step+1) 8 ns), clamp of the step
 //      (float32: 2147483520), "-0 mV" in the labels, Single turns Lock osc. screen off.
+//   7. v2.2.0-rc3: triangle: the first half after the scan floor is the rise (both directions, cycle model); Lock osc.
+//      screen window 0 .. T/2 in triangle, 0 .. T in sawtooth; time zoom over the half -> low/hig with the line of the
+//      rise, f of the whole period kept, window = new T/2; no tooltips on Ramp period / Frequency; box of the tabs.
+//      (4.x and 5.8-5.12 were changed for the half view of rc3.)
 //
 // Usage:  node test/ramp_ui_sim.js [index.html]      (exit code 1 if a check fails)
 'use strict';
@@ -115,6 +119,9 @@ let src = varSrc('units') + '\n' + varSrc('scope_dec_list') + '\n' + varSrc('sco
           varSrc('reset_zoom_rearm_min_s') + '\n';
 src += fnSrc('rampPeriodCycles') + '\n' + fnSrc('modPeriodCycles') + '\n' + fnSrc('resetZoomWindow') + '\n' +
        fnSrc('timeUnitFactor') + '\n' + fnSrc('lockSetXWindow') + '\n' + fnSrc('lockScopeSelects') + '\n';
+// v2.2.0-rc3: the cycle of Reset Zoom (whole / half period), broken by the changes of the ramp
+src += varSrc('reset_zoom_cycle') + '\n' + ['resetZoomHalfOk', 'resetZoomCycleKey', 'resetZoomCycleNext', 'resetZoomCycleSet',
+       'resetZoomCycleBreak'].map(fnSrc).join('\n') + '\n';
 src += 'var ramp_step, lock_ramp_low_lim, lock_ramp_hig_lim, lock_ramp_B_factor, lock_ramp_sawtooth, period, oom, val, txt;\n';
 src += fnSrc('toFixedNz') + '\n' + fnSrc('lock_ramp_step_update') + '\n';
 src += 'function parseLocalFloat(v) { return parseFloat(String(v).replace(",", ".")); }\n';
@@ -258,18 +265,19 @@ function genRamp(step, low, hig, saw, dir, cycles) {
   const z = F('rampZoomToLims'), cyc = F('rampPeriodCycles'), fOf = F('rampFreqOfP');
   const tri = { lock_ramp_step: 99, lock_ramp_low_lim: -4000, lock_ramp_hig_lim: 4000, lock_ramp_sawtooth: 0, lock_ramp_direction: 0 };
   const T = cyc(tri) * 8e-9, f0 = fOf(tri);
-  const full = z(tri, 0, T, f0);
-  check('4.1 triangle, window = one period: same limits and step', full.low === -4000 && full.hig === 4000 && full.step === 99, JSON.stringify(full));
+  // v2.2.0-rc3: in triangle the plot shows the rising half 0 .. T/2 (low -> high): linear map v = low + amp t/(T/2)
+  const full = z(tri, 0, T / 2, f0);
+  check('4.1 triangle, window = the rising half 0 .. T/2: same limits and step', full.low === -4000 && full.hig === 4000 && full.step === 99, JSON.stringify(full));
   const q = z(tri, T / 8, T / 4, f0);   // rising half: -4000 + 16000*t/T -> -2000 .. 0
   const fq = 125e6 / (2 * (q.hig - q.low) * (q.step + 1));
   check('4.2 triangle, zoom 1/8 .. 1/4 T: limits -2000 .. 0, frequency kept (within the step resolution)',
         q.low === -2000 && q.hig === 0 && Math.abs(fq - f0) / f0 < 0.01, `${JSON.stringify(q)} f ${fq.toFixed(2)} vs ${f0.toFixed(2)}`);
-  const t2 = z(tri, 0.4 * T, 0.7 * T, f0);   // top inside: high 4000; ends 2400 and 800 (falling) -> 800 .. 4000
-  check('4.3 triangle, window with the top inside: 800 .. 4000', t2.low === 800 && t2.hig === 4000, JSON.stringify(t2));
-  const t3 = z(tri, -0.1 * T, 0.2 * T, f0);  // floor inside (t = 0): low -4000; ends -2400 (falling, previous period) and -800
-  check('4.4 triangle, window across the scan floor (as seen on the scope): -4000 .. -800', t3.low === -4000 && t3.hig === -800, JSON.stringify(t3));
-  const t4 = z(tri, -T / 2, 1.5 * T, f0);
-  check('4.5 triangle, zoom out x2: same center, amplitude x2 (limited to -8192 .. 8191)', t4.low === -8000 && t4.hig === 8000, JSON.stringify(t4));
+  const t2 = z(tri, 0.3 * T, 0.45 * T, f0);   // -4000 + 16000*0.3 = 800 .. 3200
+  check('4.3 triangle, zoom 0.3 .. 0.45 T (near the top): 800 .. 3200', t2.low === 800 && t2.hig === 3200, JSON.stringify(t2));
+  const t3 = z(tri, -0.05 * T, 0.2 * T, f0);  // pan below the floor: the straight line goes on: -4800 .. -800
+  check('4.4 triangle, window from before the scan floor: the line of the rise goes on, -4800 .. -800', t3.low === -4800 && t3.hig === -800, JSON.stringify(t3));
+  const t4 = z(tri, -T / 4, 3 * T / 4, f0);
+  check('4.5 triangle, zoom out x2 around the half: same center, amplitude x2 (-8000 .. 8000)', t4.low === -8000 && t4.hig === 8000, JSON.stringify(t4));
   const saw = { lock_ramp_step: 9, lock_ramp_low_lim: 0, lock_ramp_hig_lim: 1000, lock_ramp_sawtooth: 1, lock_ramp_direction: 1 };
   const Ts = cyc(saw) * 8e-9;
   const s1 = z(saw, 0.25 * Ts, 0.5 * Ts, fOf(saw)), s2 = z({ ...saw, lock_ramp_direction: 0 }, 0.25 * Ts, 0.5 * Ts, fOf(saw));
@@ -331,16 +339,16 @@ function genRamp(step, low, hig, saw, dir, cycles) {
   // Lock osc. screen: T = 2*8000*78*8 ns = 9.984 ms -> window 0 .. 9.984 ms (time units us: 0 .. 9984)
   ctx.runs = 0; posts.length = 0;
   F('rampLockScreenOn')();
-  check('5.8 Lock osc. screen on: Scan floor (2), External, Normal; window 0 .. T = 9984 us; scope restarted, one POST',
-        p.lock_trig_sw === 2 && p.trig_source === 2 && p.trig_mode === 1 && Math.abs(p.xmin) < 1e-9 && Math.abs(p.xmax - 9984) < 1e-6 &&
+  check('5.8 Lock osc. screen on: Scan floor (2), External, Normal; triangle: window 0 .. T/2 = 4992 us (rc3); scope restarted, one POST',
+        p.lock_trig_sw === 2 && p.trig_source === 2 && p.trig_mode === 1 && Math.abs(p.xmin) < 1e-9 && Math.abs(p.xmax - 4992) < 1e-6 &&
         opts.xaxes[0].max === p.xmax && ctx.runs === 1 && posts.length === 1, `${p.xmin} .. ${p.xmax}`);
-  // time zoom to the rising quarter 0 .. T/4 (values 96 .. 4096)
+  // time zoom to the first half of the view, 0 .. T/4 (values 96 .. 4096)
   const cl0 = G('cleared');
   F('rampLockScreenFromX')(0, 9984 / 4);
   const cl1 = G('cleared');
   const fz = 125e6 / (2 * (p.lock_ramp_hig_lim - p.lock_ramp_low_lim) * (p.lock_ramp_step + 1));
-  check('5.9 time zoom 0 .. T/4: limits 96 .. 4096, frequency 100 Hz kept (step 155), window back to one period (~10 ms)',
-        p.lock_ramp_low_lim === 96 && p.lock_ramp_hig_lim === 4096 && p.lock_ramp_step === 155 && Math.abs(p.xmax - 1e6 / fz) < 1e-6 && p.xmin === 0,
+  check('5.9 time zoom 0 .. T/4: limits 96 .. 4096, frequency 100 Hz kept (step 155), window back to the new half period (~5 ms)',
+        p.lock_ramp_low_lim === 96 && p.lock_ramp_hig_lim === 4096 && p.lock_ramp_step === 155 && Math.abs(p.xmax - 0.5e6 / fz) < 1e-6 && p.xmin === 0,
         `${p.lock_ramp_low_lim} .. ${p.lock_ramp_hig_lim} step ${p.lock_ramp_step} window ${p.xmax}`);
   check('5.9b same frequency -> same window: the trace is not cleared (the acquisition in progress goes on; enabling cleared it once)',
         cl0 === 1 && cl1 === 1, `${cl0} ${cl1}`);
@@ -350,11 +358,14 @@ function genRamp(step, low, hig, saw, dir, cycles) {
   // a ramp change from elsewhere (another client / period tab): the window follows
   p.lock_ramp_step = 1999;   // T = 2*4000*2000*8 ns = 128 ms
   F('rampLockScreenSync')(false);
-  check('5.11 ramp changed (step 1999): window 0 .. 128 ms', Math.abs(p.xmax - 128000) < 1e-6, p.xmax);
-  // slow scan: T >= 1.5 s -> 0 .. 0.98 T
+  check('5.11 ramp changed (step 1999): window 0 .. T/2 = 64 ms', Math.abs(p.xmax - 64000) < 1e-6, p.xmax);
+  // slow scan (continuous update): triangle T = 2.56 s -> 0 .. T/2 = 1.28 s (ends T/2 before the next floor: no 0.98)
   p.lock_ramp_step = 39999;  // T = 2.56 s
   F('rampLockScreenSync')(false);
-  check('5.12 slow scan (T = 2.56 s): window 0 .. 0.98 T = 2.5088 s (every scan acquired, as Reset zoom)', Math.abs(p.xmax - 2508800) < 1e-3, p.xmax);
+  check('5.12 slow scan (T = 2.56 s): window 0 .. T/2 = 1.28 s', Math.abs(p.xmax - 1280000) < 1e-3, p.xmax);
+  p.lock_ramp_step = 79999;  // T = 5.12 s, T/2 = 2.56 s >= 1.5 s (continuous update of the half)
+  F('rampLockScreenSync')(false);
+  check('5.12b slow scan (T = 5.12 s): window 0 .. T/2 = 2.56 s', Math.abs(p.xmax - 2560000) < 1e-3, p.xmax);
   check('5.13 sync with the same ramp: nothing changes (no loop)', F('rampLockScreenSync')(false) === false);
   // capture active: suspended
   ctx.lock_cap_on = true; vm.runInContext('lock_cap_on = true', ctx);
@@ -426,9 +437,9 @@ function genRamp(step, low, hig, saw, dir, cycles) {
         isNaN(fld('10 ms')) && /hig lim/.test(l3) && fld('400') === 400, l3);
   E('lock_ramp_low_lim').value = '-4000';
   const tag = html.match(/<input[^>]*id="lock_ramp_step"[^>]*>/)[0], lab = html.match(/<label for="lock_ramp_step"[\s\S]*?<\/label>/)[0];
-  check('6.9 field: text input (an <input type=number> gives "" for "10 ms"), max = 2147483520, in input_unit_parsers; tooltip written',
-        /type="text"/.test(tag) && /max="2147483520"/.test(tag) && /lock_ramp_step:\s*function/.test(js) && !/way I should tell you/.test(html) &&
-        /\bms\b/.test(lab) && /sawtooth/.test(lab), tag.slice(0, 120));
+  check('6.9 field: text input (an <input type=number> gives "" for "10 ms"), max = 2147483520, in input_unit_parsers (rc3: no tooltip, part 7)',
+        /type="text"/.test(tag) && /max="2147483520"/.test(tag) && /lock_ramp_step:\s*function/.test(js) && !/way I should tell you/.test(html),
+        tag.slice(0, 120));
   // "-0 mV": -2 counts is -0.24 mV
   E('lock_ramp_low_lim').value = '-2'; E('lock_ramp_hig_lim').value = '2'; E('lock_ramp_step').value = '99';
   F('lock_ramp_step_update')();
@@ -455,6 +466,98 @@ function genRamp(step, low, hig, saw, dir, cycles) {
   F('singleUpdate')();
   check('6.13 Single with Lock osc. screen off: only the Single (nothing else changes)', !G('ramp_ls.on') && posts.length === 1 && G('single_seq') === 2);
   vm.runInContext('autorun = 1', ctx);
+}
+
+// ---- 7. v2.2.0-rc3: Lock osc. screen shows the rising half in triangle, zoom over the half, no tooltips, tab box --------
+{
+  // 7.1 gen_ramp.v (cycle model): in triangle the first half period after the scan floor (trigger_low) is always the
+  // rise low -> high, with Scan direction 0 or 1 (direction only flips the slope for one moment when it changes)
+  for(const dir of [0, 1]) {
+    const step = 2, low = -6, hig = 9, cyc = 2 * (hig - low) * (step + 1);
+    const r = genRamp(step, low, hig, 0, dir, 6 * cyc);
+    const t0 = r.trig[2], half = r.vals.slice(t0, t0 + cyc / 2 + 1), rest = r.vals.slice(t0 + cyc / 2, t0 + cyc + 1);
+    const p = { lock_ramp_step: step, lock_ramp_low_lim: low, lock_ramp_hig_lim: hig, lock_ramp_sawtooth: 0, lock_ramp_direction: dir };
+    let mono = true, merr = 0;
+    for(let i = 1; i < half.length; i++) if(half[i] < half[i - 1]) mono = false;
+    for(let c = 0; c <= cyc / 2; c++) merr = Math.max(merr, Math.abs(G('rampValueAt')(p, c * 8e-9) - r.vals[t0 + c]));
+    check(`7.1 triangle, Scan direction ${dir}: 0 .. T/2 after the scan floor rises low -> high (${low} -> ${hig}), T/2 .. T falls; rampValueAt within 1 count`,
+          mono && half[0] === low && Math.max(...half) === hig && rest[rest.length - 1] === low && Math.min(...rest.slice(0, 3)) >= hig - 1 && merr <= 1.0000001,
+          `first ${half.slice(0, 4)}.. max ${Math.max(...half)}, err ${merr.toFixed(3)}`);
+  }
+  const base = { lock_ramp_step: 99, lock_ramp_low_lim: -4000, lock_ramp_hig_lim: 4000, lock_ramp_sawtooth: 0, lock_ramp_direction: 1,
+                 lock_ramp_B_factor: 4096, trig_mode: 0, trig_source: 0, lock_trig_sw: 0, time_units: 0, time_range: 0, xmin: 0, xmax: 100,
+                 lock_osc_raw_mode: 0 };
+  vm.runInContext('ramp_ls.on = false; ramp_f_nominal = NaN;', ctx);
+  ctx.params.local = JSON.parse(JSON.stringify(base));
+  const p = ctx.params.local;
+  const opts = { xaxes: [{ min: 0, max: 100 }], yaxes: [{}, {}] };
+  ctx.plot = { getOptions: () => opts, setupGrid() {}, draw() {} };
+  E('lock_ramp_step').value = '99'; E('lock_ramp_low_lim').value = '-4000'; E('lock_ramp_hig_lim').value = '4000';
+  const freq = () => 125e6 / ((p.lock_ramp_sawtooth ? (p.lock_ramp_hig_lim - p.lock_ramp_low_lim + 1) : 2 * (p.lock_ramp_hig_lim - p.lock_ramp_low_lim)) * (p.lock_ramp_step + 1));
+  // T = 2*8000*100*8 ns = 12.8 ms
+  F('rampLockScreenOn')();
+  const txt = E('ramp_lock_screen_text').html;
+  check('7.2 Lock osc. screen, triangle (direction 1): window 0 .. T/2 = 6.4 ms (rising half), text "rising half"',
+        Math.abs(p.xmin) < 1e-9 && Math.abs(p.xmax - 6400) < 1e-6 && opts.xaxes[0].max === p.xmax && /rising half/.test(txt), `${p.xmax} | ${txt}`);
+  const fs = F('rampSawtoothKeep')(); p.lock_ramp_sawtooth = 1; F('rampSawtoothChanged')(fs);
+  const f_saw = freq();
+  check('7.3 Sawtooth checked: window 0 .. T, one whole period (as rc2), frequency kept (78.125 Hz -> 12.8 ms)',
+        Math.abs(p.xmax - 1e6 / f_saw) < 1e-6 && Math.abs(f_saw - 78.125) / 78.125 < 0.01, `${p.xmax} us, f ${f_saw}`);
+  const fs2 = F('rampSawtoothKeep')(); p.lock_ramp_sawtooth = 0; F('rampSawtoothChanged')(fs2);
+  check('7.4 back to triangle: window 0 .. T/2 again', Math.abs(p.xmax - 0.5e6 / freq()) < 1e-6 && Math.abs(p.xmax - 6400) < 1, p.xmax);
+  // 7.5 zoom over the half: v = low + amp t/(T/2); f constant (the step is recomputed, N = 2 (hig - low)); window = new T/2
+  const f0 = freq();
+  let ok = true, worst = '';
+  const wins = [[0.1, 0.4], [0.25, 0.75], [0, 0.5], [0.5, 1], [0.9, 0.95], [0.333, 0.334]];
+  for(const [a, b] of wins) {
+    p.lock_ramp_low_lim = -4000; p.lock_ramp_hig_lim = 4000; p.lock_ramp_step = 99;
+    vm.runInContext('ramp_f_nominal = NaN;', ctx);
+    F('rampLockScreenSync')(false, true);
+    const H = p.xmax;                       // the view: 0 .. T/2 in us
+    F('rampLockScreenFromX')(a * H, b * H);
+    const el = Math.round(-4000 + 8000 * a), eh = Math.round(-4000 + 8000 * b), fr = freq();
+    const res = 125e6 / (2 * (p.lock_ramp_hig_lim - p.lock_ramp_low_lim)) * (1 / (p.lock_ramp_step + 1) - 1 / (p.lock_ramp_step + 2));
+    const good = p.lock_ramp_low_lim === el && p.lock_ramp_hig_lim === eh && Math.abs(fr - f0) <= res / 2 + 1e-9 &&
+                 Math.abs(p.xmax - 0.5e6 / fr) < 1e-6 && p.xmin === 0;
+    if(!good) { ok = false; worst = `${a}..${b}: ${p.lock_ramp_low_lim}..${p.lock_ramp_hig_lim} (exp ${el}..${eh}) f ${fr} vs ${f0}, window ${p.xmax}`; }
+  }
+  check('7.5 time zoom a .. b of the half view (6 windows): low/hig = low + amp (a, b)/(T/2), f of the whole period kept (within half a step), window = new T/2', ok, worst);
+  // the wheel (SHIFT): zoom in x1.5 around the center of the view
+  p.lock_ramp_low_lim = -4000; p.lock_ramp_hig_lim = 4000; p.lock_ramp_step = 99; vm.runInContext('ramp_f_nominal = NaN;', ctx);
+  F('rampLockScreenSync')(false, true);
+  const H = p.xmax, c = H / 2, hw = H / 2 / 1.5;
+  F('rampLockScreenFromX')(c - hw, c + hw);
+  check('7.6 SHIFT + wheel in (x1.5 around the center): -2667 .. 2667, f kept', p.lock_ramp_low_lim === -2667 && p.lock_ramp_hig_lim === 2667 &&
+        Math.abs(freq() - f0) / f0 < 0.01, `${p.lock_ramp_low_lim} .. ${p.lock_ramp_hig_lim}`);
+  F('rampLockScreenSync')(false, true);
+  const H2 = p.xmax, c2 = H2 / 2;
+  F('rampLockScreenFromX')(c2 - H2 / 2 * 1.5, c2 + H2 / 2 * 1.5);
+  check('7.7 SHIFT + wheel out (x1.5): back to -4000 .. 4000 (+/- 1), f kept', Math.abs(p.lock_ramp_low_lim + 4000) <= 1 && Math.abs(p.lock_ramp_hig_lim - 4000) <= 1 &&
+        Math.abs(freq() - f0) / f0 < 0.01, `${p.lock_ramp_low_lim} .. ${p.lock_ramp_hig_lim}`);
+  // a zoom of Lock osc. screen changes the ramp: the cycle of Reset Zoom starts again
+  vm.runInContext("reset_zoom_cycle = { key: 'x', half: false, xmin_s: 0, xmax_s: 1 };", ctx);
+  F('rampLockScreenFromX')(0.2 * p.xmax, 0.6 * p.xmax);
+  check('7.8 a zoom of Lock osc. screen (new limits) breaks the cycle of Reset Zoom', G('reset_zoom_cycle.key') === '');
+  F('rampLockScreenSet')(false);
+  check('7.9 unchecked: trigger and window kept (the half), full time zoom back', !F('rampLockScreenTakesX')() && p.lock_trig_sw === 2 &&
+        Math.abs(p.xmax - 0.5e6 / freq()) < 1e-6);
+  // 7.10 no tooltips on Ramp period / Frequency (label and input): no title, no data-toggle / data-original-title / ...
+  const tags = [html.match(/<label for="lock_ramp_step"[^>]*>/)[0], html.match(/<input[^>]*id="lock_ramp_step"[^>]*>/)[0],
+                html.match(/<label for="ramp_f_freq"[^>]*>/)[0], html.match(/<input[^>]*id="ramp_f_freq"[^>]*>/)[0]];
+  const bad = tags.filter(t => /\btitle=|data-toggle|data-original-title|data-placement|data-content|data-tooltip/.test(t));
+  const jsAdds = /#(lock_ramp_step|ramp_f_freq)['"][^;]*\.(tooltip|popover)\(|(lock_ramp_step|ramp_f_freq)['"]\)\.attr\(['"](title|data-)/.test(js) ||
+                 /label\[for="(lock_ramp_step|ramp_f_freq)"\]['"]\)\.(tooltip|attr\(['"]title)/.test(js);
+  check('7.10 Ramp period and Frequency: label and input without title / bootstrap tooltip attributes, none added by the JS (help on click kept)',
+        bad.length === 0 && !jsAdds && /\$\('label\[for="lock_ramp_step"\]'\)\.on\('click'/.test(js), bad.join(' | '));
+  // 7.11 the box of the tabs: same line as .nav-tabs (1px #dddddd), sides and bottom, below the tabs; column widths kept
+  const css = (html.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const pane = (css.match(/\.ramp-tab-pane \{([^}]*)\}/) || ['', ''])[1];
+  check('7.11 tab panes boxed: border 1px solid #dddddd, no top border (the line of the tabs), clear: both; tabs margin 0; head and inner columns padded so the inputs keep their width',
+        /border: 1px solid #dddddd/.test(pane) && /border-top: 0/.test(pane) && /clear: both/.test(pane) &&
+        /\.nav-tabs\.ramp-tabs \{ margin-bottom: 0; \}/.test(css) && /\.ramp-tabs-head \{ padding-left: 0; padding-right: 0; \}/.test(css) &&
+        /\.ramp-tab-pane > \.panel-group \{ padding-left: 14px; padding-right: 14px; \}/.test(css) &&
+        /class="[^"]*ramp-tabs-head"[^>]*>\s*<ul class="nav nav-tabs ramp-tabs" id="ramp_tabs">/.test(html) &&
+        (html.match(/class="ramp-tab-pane clearfix"/g) || []).length === 2, pane);
 }
 
 console.log(`\n${n - fails}/${n} checks passed` + (fails ? `, ${fails} FAILED` : ''));

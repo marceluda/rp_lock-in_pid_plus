@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **2.2.0** (release candidate 2.2.0-rc2, package `archive/lock_in+pid_plus-2.2.0-16-devbuild`; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
+this repository). Current version: **2.2.0** (release candidate 2.2.0-rc3, package `archive/lock_in+pid_plus-2.2.0-17-devbuild`; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
 
 What changes with respect to `lock_in+pid_harmonic`:
 
@@ -37,8 +37,9 @@ What changes with respect to `lock_in+pid_harmonic`:
   before) and *freq* (*Frequency* in Hz with units, set to the nearest one the integer step allows,
   f = 125 MHz / (N·(step+1)); wheel ±1 / 10 / 100 / 1000 Hz; *Amp. p-p* and *Offset* in counts, also `500 mV`;
   changing the amplitude or the waveform keeps the frequency). *Lock osc. screen*: the scope triggers on the scan
-  floor with a window of one ramp period, and a time zoom of the plot (SHIFT + wheel, box selection, X± buttons)
-  sets the ramp limits to the zone zoomed at the same frequency (also with slow scans, ≥ 1.5 s). The four
+  floor with a window of the rising half of the ramp (triangle) or of one period (sawtooth), and a time zoom of the
+  plot (SHIFT + wheel, box selection, X± buttons) sets the ramp limits to the zone zoomed at the same frequency (also
+  with slow scans, ≥ 1.5 s). Reset Zoom with Scan floor and a triangle alternates whole period / rising half. The four
   checkboxes are in two columns. See [Usage.md](doc/Usage.md#ramp-controller) and
   [App.md](doc/App.md#ramp-generator-scan).
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,

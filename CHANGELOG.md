@@ -1,6 +1,36 @@
 # lock_in+pid_plus
 
-## v2.2.0 (2026-11-13, rc2)
+## v2.2.0 (2026-11-13, rc3)
+
+### rc3 (2026-11-13): second round of corrections of the user (web page only)
+Only `index.html` (and its tests); FPGA and controller the same as rc2 / 2.1.0 (`fpga.bit.bin` `f4a55f64…`). Package
+2.2.0-17.
+- **Lock osc. screen with a triangle: half a period.** The window is the rising half only, 0 … T/2 (from the scan floor
+  to the top); sawtooth: one whole period as before. The time zoom (box, SHIFT + wheel, X±) maps that half with the
+  straight line of the rise, low at t = 0 and high at t = T/2 (`rampZoomToLims()`; also outside 0 … T/2 for zoom out /
+  pan), then the step is recomputed for the frequency of the whole period (N = 2·(hig − low)) and the window goes back
+  to the new T/2. *Scan direction*: in `gen_ramp.v` a triangle always rises after the floor (`floor ? +1`), whatever
+  the direction (it only reverses the slope for one moment when it is changed), so the first half after the trigger is
+  always the rise. Slow scans: T/2 ends half a period before the next floor, so no 0.98 (the continuous update shows the
+  half growing from the floor). Reset Zoom with Lock osc. screen on gives its window. The other rules of rc1 / rc2 stay
+  (Y free, unchecking keeps trigger and window and gives back the full zoom, Single turns it off).
+- **No tooltips** on *Ramp period* (tab *period*) and *Frequency* (tab *freq*), label and input (user: uniformity). The
+  help on a click on the *Ramp period* label stays.
+- **Box of the tabs.** The content of the active tab is closed on the sides and below by the line of the tabs (1 px
+  `#dddddd`, as Bootstrap `.nav-tabs`), so it is clear which controls change with the tab. The inputs keep their width
+  and position (checked in a browser: same left / width as rc2).
+- **Reset Zoom alternates whole period / rising half** with Source External, Ext Trig = Scan floor and a triangle
+  (without Lock osc. screen): first click one period (as before), the next click right after it the rising half 0 … T/2,
+  then whole, half … while the zoom is not touched. A zoom by hand (box, wheel with or without SHIFT / ALT, pan, X± / Y±,
+  Autoscale, the scope presets), a change of the trigger (Source, Mode, Ext Trig, Edge) or of the ramp (any tab,
+  checkboxes, Lock osc. screen zoom, another client / config: the parameters are compared too, and the window on the
+  plot with the one set by the last click) start again: the next click gives the whole period. Sawtooth, Scan ceil
+  (its first half is the fall), another Ext Trig or Source: as before.
+- Tests: `test/ramp_ui_sim.js` part 7 (rise after the floor in both directions on the cycle model, half window in
+  triangle / whole in sawtooth, zoom over the half → limits with the frequency kept, wheel in / out, no tooltips, box of
+  the tabs; 4.x and 5.8–5.12 changed for the half view: 70 checks); `test/reset_zoom_sim.js` C1–C15 (alternation, Dec,
+  break by hand / window / ramp / trigger, sawtooth, Scan ceil, Source, slow scan, Lock osc. screen, handlers that call
+  the break: 57 checks). All 15 node sims pass.
 
 ### rc2 (2026-11-13): corrections asked by the user after rc1 (web page only)
 Only `index.html` (and its tests); FPGA and controller the same as rc1 / 2.1.0 (`fpga.bit.bin` `f4a55f64…`). Package
