@@ -1,6 +1,6 @@
 # Development: building and modifying the App
 
-How to build, modify, test and install `lock_in+pid_plus` v2.2.0 (2.2.0-rc1, branch `master`). The project is a copy of
+How to build, modify, test and install `lock_in+pid_plus` v2.2.0 (branch `master`). The project is a copy of
 `rp_lock-in_pid_h` (`lock_in+pid_harmonic` v2.3.30, its history and tags `v0.3`..`v2.3.30` are kept in this repository)
 with the lock-in reference replaced; build system, tools and tests are the ones of the base App plus the tests of the
 reference. The internal
@@ -279,7 +279,9 @@ the bus reads: see [test/](#simulations-and-tests-test).
 - Syntax check: extract the scripts and run `node --check` (as devAgent does), and run the node
   simulations of `test/`, which load the functions of `index.html`.
 - Blocks marked with comments like `[LOCK CAPTURE BEGIN]` / `[TRIG FROM GRAPH BEGIN]` are used by the
-  simulations; keep the markers.
+  simulations; keep the markers. Those of 2.2.0: `[RAMP CALC]` (l. 3612-3838) and `[RAMP UI]` (l. 3840-4150), the
+  Ramp Controller; `[RESET ZOOM]` (l. 3495-3610, with the whole / half cycle of rc3); `[FORCEX]` (l. 329-356, rc4; see
+  [Structure.md](Structure.md#time-window-of-the-plot-and-force-x)).
 
 ## Registers and `config_tool.py`
 
@@ -323,18 +325,19 @@ After adding or changing a register: run the tool, rebuild FPGA + controller + t
 | `auto_set_c_sim/` | `test/auto_set_c_sim/run.sh [src dir]` | the real C controller compiled for the PC with fake `/dev/mem` (`fake_hw.h`, `harness.c`): AUTO after a capture, forceX; since v2.3.23 also a model of the circular scope buffer and of the lock pulse (slow windows, Capture Lock with history, time trigger after a stopped ramp); since v2.3.26 section 10: Auto waits for the trigger, forced after its time limit (`SIM_AUTO=1` runs only it); since v2.3.29 section 11: Raw Mode trigger level (threshold registers, AUTO in Raw Mode; since v2.3.30 also the AUTO level at the middle with a calibration offset and a normalized full scale other than 1 V, volts and Raw, and half counts) |
 | `minor_ui_sim.js` | `node test/minor_ui_sim.js [index.html]` | wheel → τ/f text, X+ up to 68.72 s, labels (v2.3.18) |
 | `ramp_mod_period_tb.v` | `test/ramp_mod_period_sim.sh [work_dir]` (Vivado 2020.1 xsim) | periods of the ramp floor/ceil triggers and of the harmonic modulation trigger on the RTL, the formulas used by Reset zoom (v2.3.21); prints `TB RESULT: PASS` |
-| `reset_zoom_sim.js` | `node test/reset_zoom_sim.js [index.html] [--old]` | the real `resetZoom()` against a model of the time range code of `src/main.c` (v2.3.21; 0.98 × T and trace clearing since v2.3.23) |
+| `reset_zoom_sim.js` | `node test/reset_zoom_sim.js [index.html] [--old]` | the real `resetZoom()` against a model of the time range code of `src/main.c` (v2.3.21; 0.98 × T and trace clearing since v2.3.23); since 2.2.0-rc3 cases C1-C15: whole period / rising half alternation with Scan floor and a triangle, Dec, break of the cycle by hand / window / ramp / trigger, sawtooth, Scan ceil, Source, slow scan, Lock osc. screen, handlers that call the break (57 checks) |
 | `plot_wheel_sim.js` | `node test/plot_wheel_sim.js [index.html]` | mouse wheel on the plot: no key / SHIFT / ALT, limits, debounce, Capture Lock (v2.3.22) |
 | `osc_presets_sim.js` | `node test/osc_presets_sim.js [index.html]` | the OscA\|OscB presets, the `usr` dialog and the Ext Trig → Trigger panel rule (v2.3.24) |
 | `lock_quick_trig_sim.js` | `node test/lock_quick_trig_sim.js [index.html]` | the quick trigger buttons time / level / time+level of Lock Control: type set, pending click without POST, one click on the graph → values + one Trigger Lock (Capture Lock), cancel, ARMED / LOCKED, POST in flight (also LOCKED + POST in flight: release then request), message without layout shift, buttons in one centered flex row; uses the harness of `lock_capture_ui_sim.js` (v2.3.28, 57 checks) |
 | `raw_trigger_sim.js` | `node test/raw_trigger_sim.js [index.html]` | the scope trigger level in Raw Mode (ADC counts): `[RAW TRIGGER]` block, Level field, Raw Mode button, Config → load, code checks of the page and of `src/` (v2.3.29, 45 checks; v2.3.30: half counts rounded as the controller and AUTO code checks, 53 checks) |
 | `lia_ref_tb.sv` | `test/lia_ref_sim.sh [work_dir]` (Vivado 2020.1 xsim) | the lock-in reference `lia_ref.v` inside `lock.v`: frequency of the DDS, `x_ref` = `cos_ref` with N = 0, ADPLL locked to IN1 / DIO0_P / IN2, change of source (2.0.0-rc4), harmonics N = 0, 1, 2, 31 against a model of the phase on every clock, R of a sine at (N+1)·f, −N·`pll_phase_off` with a reference on IN2 (case 7c, 2.1.0-rc2), 0x1D0 reads 0; prints `TB RESULT: PASS` |
 | `lia_ref_ui_sim.js` | `node test/lia_ref_ui_sim.js [index.html]` | the `[LIA REF]` block of the page: Frequency (units, ftw hi/lo, wheel), Demod. phase, ADPLL status text and warning, *Harmonic* (parse, apply, reject + restore, wheel limits 1 / 32, N+1 shown), Reset zoom with ref. period (95/95 in 2.1.0-rc1) |
-| `ramp_ui_sim.js` | `node test/ramp_ui_sim.js [index.html]` | the `[RAMP CALC]` / `[RAMP UI]` blocks of the page (2.2.0, 44 checks): cycle model of `gen_ramp.v` (period and value after the scan floor, triangle / sawtooth, both directions), f → step (nearest frequency, float32 steps, limits), amplitude / offset round trip and clamps, parsers, wheel targets (1/10/100/1000 Hz, minimum move), zoom → limits, UI flows (tabs, no drift on amplitude changes, sawtooth, Lock osc. screen on / zoom / follow / slow scan / capture / off) |
+| `ramp_ui_sim.js` | `node test/ramp_ui_sim.js [index.html]` | the `[RAMP CALC]` / `[RAMP UI]` blocks of the page (2.2.0; 73 checks in rc4): cycle model of `gen_ramp.v` (period and value after the scan floor, triangle / sawtooth, both directions; the triangle rises after the floor in both directions), f → step (nearest frequency, float32 steps, limits), amplitude / offset round trip and clamps, parsers, wheel targets (1/10/100/1000 Hz, minimum move), zoom → limits (rising half of the triangle), UI flows (tabs, no drift on amplitude changes, sawtooth, Lock osc. screen on / zoom / follow / slow scan / capture / off / Single); part 6 (rc2): *Ramp period* in s / ms, clamp, "-0 mV"; part 7 (rc3 / rc4): half window, no tooltips, box of the tabs, tolerance $10^{-4}$ of the window |
+| `forcex_race_sim.js` | `node test/forcex_race_sim.js [index.html] [--old]` | the `[FORCEX]` block (2.2.0-rc4): harness of `lock_capture_ui_sim.js` with the real `sendParams()` / `doGetData()` / `loadParams()` / `resetZoom()` and a model of the time range code of `src/main.c` whose `forcex_flag` stays until the next POST (GET answers carry the server params of when they started): 2nd Reset zoom at 25 moments of the polling, wheel zoom from t = 0 at 25 moments, forceX of another client, forceX of the POST answer (7/7; `--old` on rc3 fails 4/25 and 25/25) |
 | `trig_level_test.c` | `gcc -Wall -Werror -Isrc -o /tmp/trig_level_test test/trig_level_test.c src/fpga.c -lm && /tmp/trig_level_test` | `osc_fpga_cnv_cnt_to_trig_v()` is the inverse of `osc_fpga_cnv_v_to_cnt()` for every 14-bit level (real `src/fpga.c`, v2.3.29); levels with a fraction rounded as the page, Math.round (v2.3.30) |
 
 Run them from `lock_in+pid_plus/`. All exit with code 1 on failure. `--old` runs a check against the code of
-the previous version (it must fail). `lock_ctrl_tb.v` covers 32-bit time triggers ≥ 2³¹ since v2.3.15 (cases
+the previous version (it must fail). `lock_ctrl_tb.v` covers 32-bit time triggers ≥ $2^{31}$ since v2.3.15 (cases
 14-15). Results of v2.3.17 (`devAgent.md`, `build_logs/rp_lock-in_pid_h_20261009_2124_v2317c_sim.txt`):
 `lock_ctrl_sim` 35/35, `lock_bus_read_sim` PASS (0 unstable reads of 4000), `lock_ctrl_ui_sim` 28/28,
 `lock_capture_ui_sim` 63/63, `trig_input_units_sim` 38/38, `trig_from_graph_sim` 0 failures,
@@ -346,7 +349,10 @@ This App, 2.1.0 (CHANGELOG rc1 / rc2): `lia_ref_sim` PASS (cases 7, 7b, 7c of th
 `lia_ref_ui_sim` 95/95, `auto_set_c_sim` 64/64. `minor_ui_sim` and `trig_input_units_sim` failed from 2.0.2 to 2.1.0
 (their extraction of the page did not define `input_wrap`); fixed in 2.2.0, they now take the real `input_wrap`.
 2.2.0-rc1 (CHANGELOG, `devAgent.md` 2026-11-12 15:57): all 15 node sims pass, `ramp_ui_sim` 44/44, also against
-the `index.html` of the package.
+the `index.html` of the package. 2.2.0-rc4 (CHANGELOG, `devAgent.md` 2026-11-13 11:55): all **16** node sims pass
+(new `forcex_race_sim` 7/7), `ramp_ui_sim` 73/73, `reset_zoom_sim` 57/57 (rc3), `trig_input_units_sim` with case 10
+(*Ramp period* typed as `10 ms`, 43 checks, rc2); `config_load_window_sim`, `lock_capture_ui_sim`, `lock_ctrl_ui_sim`
+and `osc_presets_sim` take the `[FORCEX]` block (they use the real `sendParams()`).
 
 The Python client `control_finn.py` was tested by devAgent against a fake HTTP server of the board (Lua argument
 order, `c/lock`/`c/osc`, 2.0 scope with trigger lock, a model of the C worker, `/data` that only answers a body
@@ -394,15 +400,16 @@ Notes for Ecosystem 2.0 (`testAgent.md`):
 
 ## Versioning and packages
 
-- Version: `lock_in+pid_plus/info/info.json` (`"version": "2.1.0-BUILD_NUMBER"`), `CHANGELOG.md`, `README.md`
+- Version: `lock_in+pid_plus/info/info.json` (`"version": "2.2.0-BUILD_NUMBER"`), `CHANGELOG.md`, `README.md`
   ("Current version"). Since v2.3.19 the build writes the version of `info.json` in `<title>` and in the page title
-  of `target/…/index.html` (Makefile l. 101-102); the title in the source `index.html` may be older (2.3.22 now) and
-  does not matter. Build number: `_build_number`.
+  of `target/…/index.html` (Makefile l. 101-102); the title in the source `index.html` (`Lock-in+PID plus (v2.2.0)`, l. 19) does
+  not matter. Build number: `_build_number`.
   Revision: `REVISION` (default `devbuild`).
 - Package name: `lock_in+pid_plus-<VER>-<BUILD_NUMBER>-<REVISION>.{zip,tar.gz}` in `archive/`.
 - Branch `master`. Tags of this App: `v0.9.0`, `v0.9.1` (development builds), `v2.0.0-rc1` .. `rc4`, `v2.0.0`,
-  `v2.0.1` .. `v2.0.3`, `v2.1.0-rc1` .. `rc3`, `v2.1.0`, `v2.2.0-rc1` (`v2.2.0` when it is approved). The tags `v0.1` .. `v2.3.30`
+  `v2.0.1` .. `v2.0.3`, `v2.1.0-rc1` .. `rc3`, `v2.1.0`, `v2.2.0-rc1` .. `rc4`, `v2.2.0`. The tags `v0.1` .. `v2.3.30`
   without a suffix of the 0.x / 2.3.x series are the history of `lock_in+pid_harmonic` (the base App). Local repository
   only (no GitHub repository yet).
 - Packages in `archive/`: 2.1.0 `lock_in+pid_plus-2.1.0-9-devbuild` (rc1), `-11-devbuild` (rc2), `-14-devbuild` (rc3);
-  2.2.0 `lock_in+pid_plus-2.2.0-15-devbuild` (rc1; same `fpga.bit.bin` as 2.1.0, only the web page changed).
+  2.2.0 `lock_in+pid_plus-2.2.0-15-devbuild` (rc1), `-16-` (rc2), `-17-` (rc3), **`-18-devbuild` (rc4 = 2.2.0)**; all
+  with the same `fpga.bit.bin` as 2.1.0 (`f4a55f64…`), only the web page changed.

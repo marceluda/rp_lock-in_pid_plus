@@ -1,6 +1,27 @@
 # lock_in+pid_plus
 
-## v2.2.0 (2026-11-13, rc4)
+## v2.2.0 (2026-11-13)
+
+Release: the code of **rc4** (`b263479`), package **2.2.0-18-devbuild**, tested on RP2
+(`reportes/lock-in_pid_plus/2026-11-13_1157_v220rc4.md`: PASS). Web page only (`index.html`): the FPGA (`fpga.bit.bin`
+`f4a55f64…`) and the sources of the C controller are those of 2.1.0 (`controllerhf.so` only rebuilt); no new register, the remote control is unchanged. The sections
+rc1 … rc4 below are the history of the release candidates. Documentation: `doc/Usage.md` (Ramp Controller, Reset zoom),
+`doc/App.md` (ramp), `doc/Structure.md` (Force X).
+
+Summary:
+- **Added** — Ramp Controller tabs *period* / *freq* (rc1); *Lock osc. screen* (rc1; rising half of a triangle since
+  rc3); *Ramp period* with units `s`, `seg`, `ms`, `us`, the whole period T = N·(step+1)·8 ns (rc2); Reset Zoom
+  alternating whole period / rising half with Scan floor and a triangle (rc3); `test/ramp_ui_sim.js`,
+  `test/forcex_race_sim.js`, cases C1–C15 of `test/reset_zoom_sim.js`.
+- **Changed** — no tooltips on *Ramp period* / *Frequency* (rc3); content of the tabs in a box (rc3); Single turns *Lock
+  osc. screen* off (rc2); the step of *Ramp period* is limited to 0 … 2147483520 (rc2).
+- **Fixed** — sawtooth period one step short in the τ / f text (rc1); "-0 mV" labels (rc2); implicit global loop
+  variables (rc2); stale *Force X* of `GET /data` (rc4); tolerance of the *Lock osc. screen* window $10^{-4}$ (rc4).
+- **Notes (pending)** — *Ramp hig / low lim* do not accept mV / V (`<input type="number">`); the wheel over *Ramp period*
+  does not move the step above $2^{24}$ (float32); after a reload with a slow scan the X axis follows the growing trace
+  (*Reset zoom* fixes it); `loadParams()` does not keep a plot window with min = 0; CLOSE-WAIT connections of nginx
+  (Ecosystem); the external reference functions of 2.1.0 are still not verified on a board.
+
 
 ### rc4 (2026-11-13): fixes of the test of rc3 (web page only)
 Only `index.html` (and its tests); FPGA and controller the same as rc3 / 2.1.0 (`fpga.bit.bin` `f4a55f64…`). Package

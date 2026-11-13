@@ -1,6 +1,6 @@
 # Remote control
 
-How to control `lock_in+pid_plus` **v2.2.0** (2.2.0-rc1, branch `master`; nothing of the remote control changed since 2.1.0) from a program, without the web page. The registers are
+How to control `lock_in+pid_plus` **v2.2.0** (branch `master`; nothing of the remote control changed since 2.1.0: 2.2.0 only changes the web page) from a program, without the web page. The registers are
 described in [FPGA.md](FPGA.md); the meaning of each instrument in [App.md](App.md).
 
 - [Options](#options)
@@ -94,7 +94,7 @@ The register list (name, index, signed, read-only, min, max) is served at
 **Reading live signals.** Up to v2.3.16, about 2-3 % of the bus reads of a signal that changes on every clock
 (`in1` while it crosses zero, `oscA` showing `in1`) returned 32 bits of garbage (e.g. `0x0118c9c1`), out of the
 14-bit range. Averages of `in1` read through `/lock` with an older FPGA must discard impossible values. Since
-v2.3.17 (new FPGA image) the reads are exact: 0 bad reads in 8·10⁶ dense reads on the board
+v2.3.17 (new FPGA image) the reads are exact: 0 bad reads in $8\cdot 10^{6}$ dense reads on the board
 (`reportes/lock-in_pid_h.md`, v2.3.17; cause and fix in [FPGA.md](FPGA.md#lock-module-0x40600000)). The value
 read is the one of the clock before the read (one more clock of latency, bus reads only).
 
@@ -331,12 +331,12 @@ Added in v2.3.15 (each one writes only the arguments given and returns the resul
 | Method | What it does |
 |---|---|
 | `rp.set_signal(sw)` | lock-in input `signal_sw` (`'in1'`, `'in2'`, `'in1-in2'`, `'cos_ref'`, `'sin_ref'`, `'x_ref'`, `'aux_A'`, `'Ramp A'`) |
-| `rp.get_freq()`, `rp.get_period()`, `rp.set_freq(ftw)`, `rp.set_freq_hz(f)` | frequency of the internal reference (`lia_ftw`: f = ftw · 125 MHz / 2³²; `set_freq` takes the word, 0..2³¹; `set_freq_hz` the closest value, 0 .. 62.5 MHz in 0.0291 Hz steps; both return the frequency set in Hz). `get_freq()` is the internal DDS, not the ADPLL (see `get_pll()`) |
+| `rp.get_freq()`, `rp.get_period()`, `rp.set_freq(ftw)`, `rp.set_freq_hz(f)` | frequency of the internal reference (`lia_ftw`: f = ftw · 125 MHz / $2^{32}$; `set_freq` takes the word, 0..$2^{31}$; `set_freq_hz` the closest value, 0 .. 62.5 MHz in 0.0291 Hz steps; both return the frequency set in Hz). `get_freq()` is the internal DDS, not the ADPLL (see `get_pll()`) |
 | `rp.set_phase(val)` | demodulation phase `lia_phase` of `x_ref` / `y_ref`, 0..16383 (16384 = 360°; returns degrees); on the harmonic |
 | `rp.set_harmonic(mult)`, `rp.get_harmonic()` | **2.1.0**: X / Y demodulate at `mult` × the reference frequency, `mult` 1..32 (writes `lia_harm = mult − 1`; `ValueError` outside 1..32) / read it back (`lia_harm + 1`) |
 | `rp.set_reference(src)`, `rp.get_pll()` | source of the reference `ref_sw`: `'internal'`, `'DIO0_P'`, `'IN1'`, `'IN2'` (or 0..3; returns the label) / state of the ADPLL: dict `locked`, `ref_lost`, `state` (`'MEAS'`, `'DIV'`, `'ALIGN'`, `'TRACK'`), `n_reacq`, `loc_ext` (the oscillators follow the ADPLL), `out_ext` (= `loc_ext` since 2.1.0, kept for compatibility), `f` (measured, Hz), `period` (clk), `err_deg`. 2.1.0: `set_reference()` has no `out_follow` argument any more |
 | `rp.set_modulation_amplitud(val, ch='out1')` | `mod_out1`/`mod_out2` (−1 off .. 8191; returns the amplitude in V, `val/16384`); both add `cos_ref` since 2.1.0 |
-| `rp.set_lpf(tau_exponent, order, line='ref')`, `rp.get_lpf(line=None)` | low-pass filter of X and Y (`lpf_F0`): τ = 8 ns·2^tau_exponent (14..29), order 0..2; `line` only `'ref'` / 0 (F1..F3 do not exist: `ValueError`) |
+| `rp.set_lpf(tau_exponent, order, line='ref')`, `rp.get_lpf(line=None)` | low-pass filter of X and Y (`lpf_F0`): $\tau = 8\ \mathrm{ns}\cdot 2^{\mathrm{tau\_exponent}}$ (14..29), order 0..2; `line` only `'ref'` / 0 (F1..F3 do not exist: `ValueError`) |
 | `rp.set_gain(line, amp)` | `sg_amp0` (`line` `'ref'`; exponent or label `'x32'`; returns the factor) |
 | `rp.get_XY(units='V', F=False)` | X, Y from the 28-bit registers, read at the same instant (`read_ctrl[0]`). X with `x_ref` (in phase), Y with `y_ref`; `F=True` raises `ValueError` |
 | `rp.set_pid(pid='A', sw, sp, kp, ki, kd, PSR, ISR, DSR, SAT, ctrl)`, `rp.get_pid(pid)`, `rp.pid_reset(pid)` | PID A / B (labels accepted: `PSR='/1024'`, `ISR='537 ms'`); `get_pid` adds `in`, `out` and the effective `enabled` from `lock_status`; `pid_reset` pulses the integrator reset |
@@ -517,8 +517,8 @@ Notes:
   the same value again does nothing (so the C controller rewriting registers does not disturb a lock).
 - The ramp runs only if `ramp_enable` (0x0B0) is also 1.
 - Changing a manual enable (bits 4:2) while LOCKED releases the lock.
-- `lock_trig_time` is 32 bits unsigned since v2.3.15 (up to 34.36 s; before, values ≥ 2³¹ aliased). Written
-  through `/lock` the value is exact; written from the web page it is rounded to float32 above 2²⁴ ticks
+- `lock_trig_time` is 32 bits unsigned since v2.3.15 (up to 34.36 s; before, values ≥ $2^{31}$ aliased). Written
+  through `/lock` the value is exact; written from the web page it is rounded to float32 above $2^{24}$ ticks
   ([FPGA.md](FPGA.md#lock-control-auto-lock), note on `lock_trig_time`).
 - Since v2.3.23 (FPGA) the time trigger only counts from a scan floor of a ramp that kept running: a Trigger Lock
   armed right after a release or with the ramp stopped waits for the next floor and fires at floor + time (before,

@@ -80,7 +80,7 @@ requested (`sys_ren`, 2 clocks with the address already stable) the `_rd` copies
 `sys_rdata` is stable for 2 clocks: `prj/v0.94/sdc/red_pitaya.xdc` has a 2-cycle multicycle constraint to
 `i_lock/sys_rdata_reg` (l. 82-83). Same kind of fix as the one of the scope `sys_rdata` in v2.3.10. Test:
 `test/lock_bus_read_sim.sh` (simulation: 4000/4000 unstable reads with the `lock.v` of v2.3.16, 0 with v2.3.17).
-On the board (v2.3.17-34): 0 bad reads of `in1`/`oscA` in 2000 `monitor` reads per condition and in 8·10⁶ dense
+On the board (v2.3.17-34): 0 bad reads of `in1`/`oscA` in 2000 `monitor` reads per condition and in $8\cdot 10^{6}$ dense
 reads; out1, ctrl_A, pidA_in/out, ramp_A, error, references, in2, oscB, signal_i consistent; X/Y frozen by
 `read_ctrl[0]` identical in 2000 reads (`reportes/lock-in_pid_h.md`, v2.3.17). Before v2.3.17 the only affected
 registers seen were `in1` (0xD4) and `oscA` showing `in1` (0xE4); the bus design also changed the timing
@@ -104,7 +104,7 @@ report: worst path to `sys_rdata` −10.035 ns → +1.892 ns, design WNS −10.0
 | `0x018` | 6 | `lock_control` | RW | 11 | u | 0..2047 | 1148 (`0x47C`) | Command + configuration of the lock state machine. Never modified by the FPGA (v2.3.13). See [bit fields](#lock_control-0x018). |
 | `0x01C` | 7 | `lock_status` | R | 16 | u | 0..65535 | — | State of the lock (v2.3.13, replaced `lock_feedback`). See [bit fields](#lock_status-0x01c). |
 | `0x020` | 8 | `lock_trig_val` | RW | 14 | s | -8192..8191 | 0 | Threshold of the **level** trigger, compared with the signal selected by `lock_trig_sw`. |
-| `0x024` | 9 | `lock_trig_time` | RW | 32 | u | 0..2³²−1 (34.36 s) | 0 | Delay of the **time** trigger, in ticks of 8 ns counted from the last scan floor (`ramp_floor_trig`). See the note below the table. |
+| `0x024` | 9 | `lock_trig_time` | RW | 32 | u | 0..$2^{32}-1$ (34.36 s) | 0 | Delay of the **time** trigger, in ticks of 8 ns counted from the last scan floor (`ramp_floor_trig`). See the note below the table. |
 | `0x028` | 10 | `lock_trig_sw` | RW | 4 | u | 0..15 | 0 | Signal used by the level trigger. See [selector values](#lock-trigger-signal-lock_trig_sw). |
 | `0x02C` | 11 | `rl_error_threshold` | RW | 13 | u | 0..8191 | 0 | Re-lock: out of lock when `|error| > rl_error_threshold`. |
 | `0x030` | 12 | `rl_signal_sw` | RW | 3 | u | 0..7 | 0 | Re-lock: signal compared with `rl_signal_threshold` (0 in1, 1 in2, 2 in1−in2, 3 aux_A, 4 aux_B, 5..7 → 0). |
@@ -116,16 +116,16 @@ report: worst path to `sys_rdata` −10.035 ns → +1.892 ns, design WNS −10.0
 | `0x048` | 18 | `sf_config` | RW | 5 | u | 0..31 | 0 | Step response: `[0]` start, `[1]` freeze PID A output, `[2]` freeze PID A integrator, `[3]` freeze PID B output, `[4]` freeze PID B integrator (during the step). |
 
 Note on `lock_trig_time` (v2.3.15): the counter and the comparator of `lock/lock_ctrl.v` are 32 bits (l. 87-99,
-139, 151); up to v2.3.14 they were 31 bits, so values ≥ 2³¹ aliased to `value − 2³¹` and the counter wrapped at
-17.2 s. Since v2.3.23 the counter saturates at 2³²−1 instead of wrapping, and the time trigger (and the level
+139, 151); up to v2.3.14 they were 31 bits, so values ≥ $2^{31}$ aliased to `value − 2³¹` and the counter wrapped at
+17.2 s. Since v2.3.23 the counter saturates at $2^{32}-1$ instead of wrapping, and the time trigger (and the level
 after time) only fires while `cnt_ok` = 1: the counter measures the time from a floor of a ramp that has been
 running since then (cleared while the effective ramp enable or the ramp generator, `ramp_run`, is off; set at the
 next floor; l. 101-115). A request armed after the ramp was stopped waits for the next floor. Written through the bus (`/lock`, `c/lock`) the value is exact (3000000000 and 4294967295 read back
 unchanged on the board). The C controller keeps its parameters as `float` (`src/main.h`), so a value written
 from the web page goes through float32: it is converted to the register with saturation
-(`lock_float_to_u32()`, `src/lock.c` l. 38 and 243), but above 2²⁴ ticks (134 ms) it is rounded to the float32
+(`lock_float_to_u32()`, `src/lock.c` l. 38 and 243), but above $2^{24}$ ticks (134 ms) it is rounded to the float32
 grid (steps of 2 to 256 ticks; error ≤ 128 ticks ≈ 1 µs at 34 s; e.g. "19 s" = 2375000000 → 2375000064). The
-read-back to the page is also a float (`src/lock.c` l. 407): 0xFFFFFFFF comes back as 2³², and the page clamps it
+read-back to the page is also a float (`src/lock.c` l. 407): 0xFFFFFFFF comes back as $2^{32}$, and the page clamps it
 to 4294967295 (v2.3.16). If the page later rewrites the lock registers it writes its rounded copy.
 
 ### Lock-in amplifier
@@ -134,27 +134,27 @@ to 4294967295 (v2.3.16). If the page later rewrites the lock registers it writes
 |---|---|---|---|---|---|---|---|---|
 | `0x04C` | 19 | `signal_sw` | RW | 3 | u | 0..7 | 0 (in1) | Input of the lock-in (`signal_i`). See [selector values](#lock-in-input-signal_sw). |
 | `0x050` | 20 | `signal_i` | R | 14 | s | -8192..8191 | — | Lock-in input. Frozen by `read_ctrl[0]`. |
-| `0x054` | 21 | `sg_amp0` | RW | 5 | u | 0..31 (UI: 0..19) | 0 | Gain of `Xo`, `Yo`: ×2^`sg_amp0`. |
+| `0x054` | 21 | `sg_amp0` | RW | 5 | u | 0..31 (UI: 0..19) | 0 | Gain of `Xo`, `Yo`: $\times 2^{\mathrm{sg\_amp0}}$. |
 | `0x058`..`0x060` | 22..24 | — | | | | | | Hole, reads 0 (`sg_amp1..3`, gains of F1o..F3o of `lock_in+pid_harmonic`). |
 | `0x064` | 25 | `lpf_F0` | RW | 6 | u | 0..63 | 32 | Low-pass filter of X and Y: `[3:0]` time constant, `[5:4]` order. See [bit fields](#lpf_f0-0x064). |
 | `0x068`..`0x070` | 26..28 | — | | | | | | Hole, reads 0 (`lpf_F1..3` of `lock_in+pid_harmonic`). |
 | `0x074` | 29 | `error_sw` | RW | 3 | u | 0..7 | 0 | Signal used as `error`. See [selector values](#error-signal-error_sw). |
 | `0x078` | 30 | `error_offset` | RW | 14 | s | -8192..8191 | 0 | Subtracted from the selected signal: `error = sel − error_offset` (no saturation, 14-bit wrap; `lock.v` l. 570-573). |
 | `0x07C` | 31 | `error` | R | 14 | s | -8192..8191 | — | Error signal. Frozen by `read_ctrl[0]`. |
-| `0x080` | 32 | `error_mean` | R | 32 | s | int32 | — | Sum of `error` over 2²⁷ ticks (1.074 s) / 2⁹. Mean in counts = `error_mean / 2^18` (`src/lock.c` l. 440). |
-| `0x084` | 33 | `error_std` | R | 32 | s | int32 | — | Sum of `|error|²` over 2²⁷ ticks / 2²². Mean square = `error_std / 32`; std = √(mean square − mean²) (`src/lock.c` l. 441-442). |
+| `0x080` | 32 | `error_mean` | R | 32 | s | int32 | — | Sum of `error` over $2^{27}$ ticks (1.074 s) / $2^{9}$. Mean in counts = `error_mean / 2^18` (`src/lock.c` l. 440). |
+| `0x084` | 33 | `error_std` | R | 32 | s | int32 | — | Sum of `|error|²` over $2^{27}$ ticks / $2^{22}$. Mean square = `error_std / 32`; std = $\sqrt{\mathrm{mean\ square}-\mathrm{mean}^2}$ (`src/lock.c` l. 441-442). |
 | `0x088` | 34 | `mod_out1` | RW | 14 | s | -1..8191 | −1 | Amplitude of the modulation (`cos_ref`) added to OUT1. **Negative = off.** Added amplitude ≈ `mod_out1 / 2` counts (see [App.md](App.md#inputs-and-outputs)). |
 | `0x08C` | 35 | `mod_out2` | RW | 14 | s | -1..8191 | −1 | Same for OUT2, also with **`cos_ref`** since 2.1.0 (`sin_ref` up to 2.0.3; `lock.v` l. 443-445). |
 | `0x090`, `0x094` | 36, 37 | — | | | | | | Hole, reads 0 (`gen_mod_phase`, `gen_mod_hp` of `lock_in+pid_harmonic`; the frequency is `lia_ftw`, 0x18C). |
 | `0x0C0` | 48 | `sin_ref` | R | 14 | s | ±4095 | — | Output reference, sine (quadrature), fundamental. |
 | `0x0C4` | 49 | `cos_ref` | R | 14 | s | ±4095 | — | Output reference, cosine (the modulation of out1 / out2), fundamental. |
 | `0x0C8`..`0x0D0` | 50..52 | — | | | | | | Hole, reads 0 (`cos_1f`, `cos_2f`, `cos_3f`). |
-| `0x0EC` | 59 | `X_28` | R | 28 | s | ±2²⁷ | — | Demodulated in-phase component (with **`x_ref`**, `lock.v` l. 804-822), before `sg_amp0`. Frozen by `read_ctrl[0]`. |
-| `0x0F0` | 60 | `Y_28` | R | 28 | s | ±2²⁷ | — | Demodulated quadrature component (with **`y_ref`**). Frozen. |
+| `0x0EC` | 59 | `X_28` | R | 28 | s | $\pm 2^{27}$ | — | Demodulated in-phase component (with **`x_ref`**, `lock.v` l. 804-822), before `sg_amp0`. Frozen by `read_ctrl[0]`. |
+| `0x0F0` | 60 | `Y_28` | R | 28 | s | $\pm 2^{27}$ | — | Demodulated quadrature component (with **`y_ref`**). Frozen. |
 | `0x0F4`..`0x0FC` | 61..63 | — | | | | | | Hole, reads 0 (`F1_28`..`F3_28`). |
 
 The 28-bit outputs scale as `X_28 ≈ A · 2^11`, where `A` is the amplitude (in counts) of the component of
-`signal_i` in phase with `x_ref` (references ±4095 ≈ 2^12, products shifted; `lock.v` l. 795-823; the same factor is
+`signal_i` in phase with `x_ref` (references ±4095 ≈ $2^{12}$, products shifted; `lock.v` l. 795-823; the same factor is
 used by `control_finn.py` `get_XY()`: `V = X_28 / 2^11 / 8192`). With *Harmonic* N+1 that is the component at
 (N+1)·f.
 
@@ -168,21 +168,21 @@ l. 1323-1341, reset values l. 1099-1110; ranges of `c/lock.txt` (indices 99..117
 
 | Offset | Idx | Name | R/W | Bits | s/u | Range | Reset | Function |
 |---|---|---|---|---|---|---|---|---|
-| `0x18C` | 99 | `lia_ftw` | RW | 32 | u | 0..2³²−1 (page and `control_finn`: 0..2³¹) | 1704352 | Frequency of the internal reference: f = ftw · 125 MHz / 2³² (0.0291 Hz steps; reset 49603.1716 Hz). The C controller keeps it as two 16-bit parameters `lock_lia_ftw_hi` / `_lo` (its parameters are `float`). |
+| `0x18C` | 99 | `lia_ftw` | RW | 32 | u | 0..$2^{32}-1$ (page and `control_finn`: 0..$2^{31}$) | 1704352 | Frequency of the internal reference: f = ftw · 125 MHz / $2^{32}$ (0.0291 Hz steps; reset 49603.1716 Hz). The C controller keeps it as two 16-bit parameters `lock_lia_ftw_hi` / `_lo` (its parameters are `float`). |
 | `0x190` | 100 | `lia_phase` | RW | 14 | u | 0..16383 | 0 | Phase of `x_ref` / `y_ref` (16384 = 360°), added **after** the multiplication by N+1: it is the phase on the harmonic. Does not move `cos_ref` / `sin_ref`. |
 | `0x194` | 101 | `ref_sw` | RW | 2 | u | 0..3 | 0 | Reference: 0 internal DDS, 1 DIO0_P, 2 IN1, 3 IN2 (1..3: through the ADPLL). Any change resets the ADPLL for one clock (2.0.0-rc4). |
 | `0x198` | 102 | `ref_hyst` | RW | 13 | u | 0..8191 | 40 | Hysteresis of the IN1 / IN2 comparator: up at x ≥ 0, down at x < −`ref_hyst` (ADC counts). |
 | `0x19C` | 103 | `pll_reset` | RW | 1 | u | 0..1 | 0 | ADPLL reset (held while 1; the page writes 1 and, 300 ms later, 0). |
-| `0x1A0` | 104 | `pll_kp_sh` | RW | 5 | u | 0..31 | 3 | Proportional gain kp = 2^−kp_sh. |
-| `0x1A4` | 105 | `pll_ki_sh` | RW | 5 | u | 0..31 | 8 | Integral gain ki = 2^−ki_sh (critical damping: ki_sh = 2·kp_sh + 2). |
+| `0x1A0` | 104 | `pll_kp_sh` | RW | 5 | u | 0..31 | 3 | Proportional gain $k_p = 2^{-\mathrm{kp\_sh}}$. |
+| `0x1A4` | 105 | `pll_ki_sh` | RW | 5 | u | 0..31 | 8 | Integral gain $k_i = 2^{-\mathrm{ki\_sh}}$ (critical damping: ki_sh = 2·kp_sh + 2). |
 | `0x1A8` | 106 | `pll_phase_off` | RW | 16 | s | −32768..32767 | −16384 | Phase of the references at the rising edge of the reference (65536 = 360°; −90°: `x_ref` follows a sine). Since 2.1.0-rc2 also the phase of the harmonic at the edge, for any N. |
 | `0x1AC` | 107 | `pll_lat_comp` | RW | 10 | u | 0..1023 | **184** | Latency compensated, clk with 4 fractional bits (184 = 11.5 clk; **152** = 9.5 clk up to 2.0.3, 2 clk less of latency). Not multiplied by N. |
 | `0x1B0` | 108 | `pll_lock_thr` | RW | 15 | u | 0..32767 | 1024 | Locked when \|phase error\| < `pll_lock_thr` for 64 edges in a row (65536 = 360°; 1024 = 5.6°). |
 | `0x1B4` | 109 | `pll_blank` | RW | 8 | u | 0..255 | 32 | Changes of the reference ignored for this many clk after each accepted change (must be < half a period). |
 | `0x1B8` | 110 | `pll_status` | R | 9 | u | 0..511 | — | State of the ADPLL, see [bit fields](#pll_status-0x1b8). Locked and followed: **397**. |
-| `0x1BC` | 111 | `pll_ftw` | R | 32 | u | 0..2³²−1 | — | Frequency measured by the ADPLL: f = ftw · 125 MHz / 2³² (in NO REF: the holdover frequency). |
+| `0x1BC` | 111 | `pll_ftw` | R | 32 | u | 0..$2^{32}-1$ | — | Frequency measured by the ADPLL: f = ftw · 125 MHz / $2^{32}$ (in NO REF: the holdover frequency). |
 | `0x1C0` | 112 | `pll_err` | R | 16 | s | ±32768 | — | Phase error at the last edge (65536 = 360°). |
-| `0x1C4` | 113 | `pll_period` | R | 24 | u | 0..2²⁴−1 | — | Measured period of the reference (clk; max 134 ms). |
+| `0x1C4` | 113 | `pll_period` | R | 24 | u | 0..$2^{24}-1$ | — | Measured period of the reference (clk; max 134 ms). |
 | `0x1C8` | 114 | `x_ref` | R | 14 | s | ±4095 | — | Local oscillator in phase (demodulation of X). |
 | `0x1CC` | 115 | `y_ref` | R | 14 | s | ±4095 | — | Local oscillator in quadrature (demodulation of Y). |
 | `0x1D0` | 116 | — | | | | | | **Hole, reads 0** (2.1.0). It was `ref_out_ext` ("Output follows external reference", 2.0.0-rc3 .. 2.0.3), removed: `reserved_1D0[1]` in `lock_reg_t` of `src/`. A write is ignored. |
@@ -196,7 +196,7 @@ x_ref   = cos((N+1)·φ − N·po + lia_phase), y_ref   = sin((N+1)·φ − N·p
 po      = {pll_phase_off, 16'h0} with the ADPLL (loc_ext = 1), 0 with the internal reference   (2.1.0-rc2)
 ```
 
-The multiplication by N+1 is done on the 32 bits of the phase (modulo 2³²) and then truncated to the 14 bits of
+The multiplication by N+1 is done on the 32 bits of the phase (modulo $2^{32}$) and then truncated to the 14 bits of
 `DDS_mem`. Latency from the phase to the four references: 6 clk (4 up to 2.0.3); the fundamental is delayed by the same
 2 registers as the harmonic, so with N = 0 `x_ref` = `cos_ref` on every clock. `pll_lat_comp` 184 compensates it for
 IN1 / IN2; the DIO0_P reference has 1 clk more (4 registers to `ref_bin`), so with the pin 1 clk (8 ns) stays
@@ -230,21 +230,23 @@ with blank 32), P ≥ ~16 clk.
 |---|---|---|---|---|---|---|---|---|
 | `0x098` | 38 | `ramp_A` | R | 14 | s | -8192..8191 | — | Ramp output A. |
 | `0x09C` | 39 | `ramp_B` | R | 14 | s | -8192..8191 | — | Ramp output B = `ramp_A · ramp_B_factor / 4096`. |
-| `0x0A0` | 40 | `ramp_step` | RW | 32 | u | 0..2³²−1 | 0 | Ticks per ramp step **minus one**: each value of the ramp lasts `ramp_step + 1` ticks. |
+| `0x0A0` | 40 | `ramp_step` | RW | 32 | u | 0..$2^{32}-1$ | 0 | Ticks per ramp step **minus one**: each value of the ramp lasts `ramp_step + 1` ticks. |
 | `0x0A4` | 41 | `ramp_low_lim` | RW | 14 | s | -8192..8191 | −5000 | Lower limit of the ramp ("scan floor"). |
 | `0x0A8` | 42 | `ramp_hig_lim` | RW | 14 | s | -8192..8191 | 5000 | Upper limit of the ramp ("scan ceil"). |
 | `0x0AC` | 43 | `ramp_reset` | RW | 1 | u | 0..1 | 0 | 1 = hold the ramp at 0 (written as `|sys_wdata`: any non-zero value is 1). |
 | `0x0B0` | 44 | `ramp_enable` | RW | 1 | u | 0..1 | 0 | Ramp enable ("Scan enable" of the Ramp panel). The ramp runs only if this **and** the effective ramp enable of `lock_control` are 1. |
-| `0x0B4` | 45 | `ramp_direction` | RW | 1 | u | 0..1 | 0 | Starting direction (triangle) / direction of the sawtooth. |
+| `0x0B4` | 45 | `ramp_direction` | RW | 1 | u | 0..1 | 0 | Direction of the sawtooth (1 rising, 0 falling). In a triangle it only reverses the slope at the moment it changes: after each scan floor the triangle always rises (`gen_ramp.v` l. 157; [App.md](App.md#ramp-generator-scan)). |
 | `0x0B8` | 46 | `ramp_sawtooth` | RW | 1 | u | 0..1 | 0 | 1 = sawtooth, 0 = triangle. |
 | `0x0BC` | 47 | `ramp_B_factor` | RW | 14 | s | -4096..4096 (RTL: -8192..8191) | 4096 | Ratio `ramp_B / ramp_A`, 4096 = 1. |
 
 Ramp period: `T = N · (ramp_step + 1) · 8 ns`, `f = 125 MHz / (N · (ramp_step + 1))`, with N = 2 · (ramp_hig_lim −
 ramp_low_lim) for the triangle and N = (ramp_hig_lim − ramp_low_lim) + 1 for the sawtooth (the jump back is one step)
-(CHANGELOG v2.2.0, `gen_ramp.v` l. 104-105; `rampPeriodCycles()` in `index.html` l. 3371). Up to 2.1.0 the page and
+(CHANGELOG v2.2.0, `gen_ramp.v` l. 104-105; `rampPeriodCycles()` in `index.html` l. 3410). Up to 2.1.0 the page and
 this page used `(hig − low) · (step + 1) · 8 ns · (2 − sawtooth)`, one step short for the sawtooth. Since 2.2.0 the web
-page can also set the ramp by frequency, amplitude and offset ([App.md](App.md#ramp-generator-scan)); the registers
-are the same.
+page can also set the ramp by frequency, amplitude and offset, and *Ramp period* takes the whole period with units
+(2.2.0-rc2) ([App.md](App.md#ramp-generator-scan)); the registers are the same. The page limits `ramp_step` to
+0 … 2147483520 ($2^{31}-128$) because the controller handles it as a float32; through `/lock` the register takes any
+32-bit value.
 
 ### Inputs, outputs and monitor values
 
@@ -257,7 +259,7 @@ are the same.
 | `0x0E4` | 57 | `oscA` | R | 14 | s | -8192..8191 | Signal sent to scope channel A. |
 | `0x0E8` | 58 | `oscB` | R | 14 | s | -8192..8191 | Signal sent to scope channel B. |
 | `0x100` | 64 | `cnt_clk` | R | 32 | u | — | Low 32 bits of a 50-bit tick counter (frozen by `read_ctrl[0]`; counts only while `read_ctrl[1] = 1`, otherwise 0). |
-| `0x104` | 65 | `cnt_clk2` | R | 32 | u | 0..2¹⁸−1 | High 18 bits of the same counter. |
+| `0x104` | 65 | `cnt_clk2` | R | 32 | u | 0..$2^{18}-1$ | High 18 bits of the same counter. |
 | `0x108` | 66 | `read_ctrl` | RW | 3 | u | 0..7 | `[0]` freeze the copies of `signal_i`, `error`, `X_28`, `Y_28`, `ctrl_A`, `ctrl_B`, `cnt_clk*` (v2.3.17: also held during each bus read); `[1]` run the tick counter; `[2]` unused. Reset 0. |
 | `0x174` | 93 | `aux_A` | RW | 14 | s | -8192..8191 | Constant usable as a signal in several selectors (and as a manual offset on an output). Reset 0. |
 | `0x178` | 94 | `aux_B` | RW | 14 | s | -8192..8191 | Same. Reset 0. |
@@ -270,9 +272,9 @@ PID B is identical to PID A at offset `+0x34` (indices +13).
 |---|---|---|---|---|---|---|---|---|
 | `0x10C` / `0x140` | 67 / 80 | `pidX_sw` | RW | 4 | u | 0..15 | 0 (error) | PID input (4-bit register since v2.3.15, the width of the selector `muxer4`; before it was 5 bits and 16..31 behaved as 0..15). Writing 17 reads back 1. See [selector values](#pid-inputs-pida_sw-pidb_sw). |
 | `0x110` / `0x144` | 68 / 81 | `pidX_PSR` | RW | 3 | u | 0..4 | 3 | Proportional divider: 0 /1, 1 /8, 2 /64, 3 /1024, 4 /4096. Others → /1. |
-| `0x114` / `0x148` | 69 / 82 | `pidX_ISR` | RW | 4 | u | 0..9 | 8 | Integrator divider 2^n, n = 0,3,6,10,13,16,20,23,26,30. Others → 2⁰. |
-| `0x118` / `0x14C` | 70 / 83 | `pidX_DSR` | RW | 3 | u | 0..5 | 0 | Derivative: averages 2^n samples, n = 0,3,6,10,13,16. Others → 2⁰. |
-| `0x11C` / `0x150` | 71 / 84 | `pidX_SAT` | RW | 14 (8 used) | u | 0..13 | 13 | Saturation of the integral term at ±2^`SAT` counts (13 → ±1 V). |
+| `0x114` / `0x148` | 69 / 82 | `pidX_ISR` | RW | 4 | u | 0..9 | 8 | Integrator divider $2^n$, n = 0,3,6,10,13,16,20,23,26,30. Others → $2^{0}$. |
+| `0x118` / `0x14C` | 70 / 83 | `pidX_DSR` | RW | 3 | u | 0..5 | 0 | Derivative: averages $2^n$ samples, n = 0,3,6,10,13,16. Others → $2^{0}$. |
+| `0x11C` / `0x150` | 71 / 84 | `pidX_SAT` | RW | 14 (8 used) | u | 0..13 | 13 | Saturation of the integral term at $\pm 2^{\mathrm{SAT}}$ counts (13 → ±1 V). |
 | `0x120` / `0x154` | 72 / 85 | `pidX_sp` | RW | 14 | s | -8192..8191 | 0 | Set point. |
 | `0x124` / `0x158` | 73 / 86 | `pidX_kp` | RW | 14 | s | -8192..8191 | 0 | Proportional gain. |
 | `0x128` / `0x15C` | 74 / 87 | `pidX_ki` | RW | 14 | s | -8192..8191 | 0 | Integral gain. |
@@ -359,7 +361,7 @@ a filter is bypassed when bits `[5:4]` of its own 6-bit `tau` input are not 00.
 | 10 | active | active | 2 |
 | 11 | active | bypass | 1 (not offered by the UI) |
 
-`[3:0]` = n: time constant τ = 8 ns · 2^(14+n) (131 µs .. 4.29 s), cut-off f = 1/(2πτ) (1.21 kHz .. 37 mHz).
+`[3:0]` = n: time constant $\tau = 8\ \mathrm{ns}\cdot 2^{14+n}$ (131 µs .. 4.29 s), cut-off $f = 1/(2\pi\tau)$ (1.21 kHz .. 37 mHz).
 The C controller writes `order << 4 | tau` (`src/lock.c` l. 276-279). Reset value 32 = order 2, n = 0.
 
 ### Selector values
@@ -482,7 +484,7 @@ The previous `doc/README.md` (a copy of `lock.txt` as a table) was replaced by t
 Checked against `lock.v`, `lock/*.v`, `red_pitaya_top.sv`, `rp_scope_cfg.v`, `rp_scope_com.v`,
 `src/fpga.h`, `src/fpga_lock.h`. The tables above follow the RTL. Reported to devAgent (see
 `docAgent.md`); rows 1-6 and 8 were fixed in v2.3.15 and rows 9-11 in v2.3.18 (kept here as history). Row 12 is of
-`lock_in+pid_plus` 2.1.0.
+`lock_in+pid_plus` 2.1.0 (fixed in 2.1.0-rc3).
 
 | # | File | Item | File says | RTL does |
 |---|---|---|---|---|
@@ -497,4 +499,4 @@ Checked against `lock.v`, `lock/*.v`, `red_pitaya_top.sv`, `rp_scope_cfg.v`, `rp
 | 9 | `lock.v` / `fpga_lock.h` comments | `ctrl_B` | "pidA_out + ramp_B" | `pidB_out + ramp_B + sf_jumpB`. **Fixed in v2.3.18** (`lock.v` l. 1184, 1304 and `fpga_lock.h` l. 769 say `pidB_out + ramp_B`) |
 | 10 | `src/fpga.h` comment | `data_dec` | "bits [16:0]" | 20 bits. **Fixed in v2.3.18** (`src/fpga.h` l. 113: bits [19:0]) |
 | 11 | `fpga/README.md` | scope decimation | "17-bit decimation (max 64k)" | 20 bits (max 512k), as said in the CHANGELOG of v2.3.10. **Fixed in v2.3.18** (`fpga/README.md` l. 66-67: 20 bits; 0.9x: 17 bits, max 64k) |
-| 12 | `index.html` (field `lock_pll_lat_comp`, ADPLL settings) | default of `pll_lat_comp` | `value="152"` and tooltip "152 = 9.5 clk: x_ref in phase with IN1" | reset 184 (11.5 clk) since 2.1.0 (`lock.v` l. 1107, `src/main.c` l. 362, `config_tool.py`). The value shown is overwritten by the parameters of the controller (184), so only the tooltip is wrong. Reported to devAgent (2026-11-12) |
+| 12 | `index.html` (field `lock_pll_lat_comp`, ADPLL settings) | default of `pll_lat_comp` | `value="152"` and tooltip "152 = 9.5 clk: x_ref in phase with IN1" | reset 184 (11.5 clk) since 2.1.0 (`lock.v` l. 1107, `src/main.c` l. 362, `config_tool.py`). The value shown is overwritten by the parameters of the controller (184), so only the tooltip was wrong. **Fixed in 2.1.0-rc3** (`index.html` l. 8481: `value="184"`, tooltip "184 = 11.5 clk (default since 2.1.0, 152 before)") |
