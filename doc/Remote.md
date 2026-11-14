@@ -1,6 +1,6 @@
 # Remote control
 
-How to control `lock_in+pid_plus` **v2.2.0** (branch `master`; nothing of the remote control changed since 2.1.0: 2.2.0 only changes the web page) from a program, without the web page. The registers are
+How to control `lock_in+pid_plus` **v2.2.1** (branch `master`; nothing of the remote control changed since 2.1.0: 2.2.0 and 2.2.1 only change the web page) from a program, without the web page. The registers are
 described in [FPGA.md](FPGA.md); the meaning of each instrument in [App.md](App.md).
 
 - [Options](#options)

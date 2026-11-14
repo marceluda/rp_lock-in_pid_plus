@@ -1,7 +1,7 @@
 # RP Lock-in+PID plus — documentation
 
-Documentation of `lock_in+pid_plus` **v2.2.0** (package 2.2.0-18, branch `master`, Ecosystem 2.0, FPGA built with
-Vivado 2020.1; the FPGA is the one of 2.1.0, 2.2.0 changes only the web page). Back to the [project README](../README.md) · [CHANGELOG](../CHANGELOG.md).
+Documentation of `lock_in+pid_plus` **v2.2.1** (package 2.2.1-19, branch `master`, Ecosystem 2.0, FPGA built with
+Vivado 2020.1; the FPGA is the one of 2.1.0, 2.2.0 and 2.2.1 change only the web page). Back to the [project README](../README.md) · [CHANGELOG](../CHANGELOG.md).
 
 The App is `lock_in+pid_harmonic` v2.3.30 with a new lock-in reference (32-bit DDS by frequency, external reference
 through an ADPLL, demodulation on a harmonic ×1 … ×32) and without F1..F3. The lock-in reference is described in
@@ -16,6 +16,10 @@ sawtooth) and turns a time zoom of the scope into new ramp limits: [Usage.md](Us
 [App.md](App.md#ramp-generator-scan). *Reset zoom* with Scan floor and a triangle alternates whole period / rising half
 ([Usage.md](Usage.md#reset-zoom-whole-period--rising-half)); the *Force X* of the server is applied once
 ([Structure.md](Structure.md#time-window-of-the-plot-and-force-x)).
+
+New in 2.2.1: a POST retried after a timeout of nginx no longer undoes a time window set meanwhile (the second click
+of *Reset zoom*), the page checks that the server took the window it sent and sends it again if not, and a value changed
+back during a POST in flight is kept ([Structure.md](Structure.md#a-post-retried-after-a-timeout-and-a-window-that-the-server-does-not-take-221)).
 
 | Document | Contents |
 |---|---|

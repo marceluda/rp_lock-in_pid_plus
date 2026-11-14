@@ -241,7 +241,7 @@ with blank 32), P ≥ ~16 clk.
 
 Ramp period: `T = N · (ramp_step + 1) · 8 ns`, `f = 125 MHz / (N · (ramp_step + 1))`, with N = 2 · (ramp_hig_lim −
 ramp_low_lim) for the triangle and N = (ramp_hig_lim − ramp_low_lim) + 1 for the sawtooth (the jump back is one step)
-(CHANGELOG v2.2.0, `gen_ramp.v` l. 104-105; `rampPeriodCycles()` in `index.html` l. 3410). Up to 2.1.0 the page and
+(CHANGELOG v2.2.0, `gen_ramp.v` l. 104-105; `rampPeriodCycles()` in `index.html` l. 3517). Up to 2.1.0 the page and
 this page used `(hig − low) · (step + 1) · 8 ns · (2 − sawtooth)`, one step short for the sawtooth. Since 2.2.0 the web
 page can also set the ramp by frequency, amplitude and offset, and *Ramp period* takes the whole period with units
 (2.2.0-rc2) ([App.md](App.md#ramp-generator-scan)); the registers are the same. The page limits `ramp_step` to
@@ -499,4 +499,4 @@ Checked against `lock.v`, `lock/*.v`, `red_pitaya_top.sv`, `rp_scope_cfg.v`, `rp
 | 9 | `lock.v` / `fpga_lock.h` comments | `ctrl_B` | "pidA_out + ramp_B" | `pidB_out + ramp_B + sf_jumpB`. **Fixed in v2.3.18** (`lock.v` l. 1184, 1304 and `fpga_lock.h` l. 769 say `pidB_out + ramp_B`) |
 | 10 | `src/fpga.h` comment | `data_dec` | "bits [16:0]" | 20 bits. **Fixed in v2.3.18** (`src/fpga.h` l. 113: bits [19:0]) |
 | 11 | `fpga/README.md` | scope decimation | "17-bit decimation (max 64k)" | 20 bits (max 512k), as said in the CHANGELOG of v2.3.10. **Fixed in v2.3.18** (`fpga/README.md` l. 66-67: 20 bits; 0.9x: 17 bits, max 64k) |
-| 12 | `index.html` (field `lock_pll_lat_comp`, ADPLL settings) | default of `pll_lat_comp` | `value="152"` and tooltip "152 = 9.5 clk: x_ref in phase with IN1" | reset 184 (11.5 clk) since 2.1.0 (`lock.v` l. 1107, `src/main.c` l. 362, `config_tool.py`). The value shown is overwritten by the parameters of the controller (184), so only the tooltip was wrong. **Fixed in 2.1.0-rc3** (`index.html` l. 8481: `value="184"`, tooltip "184 = 11.5 clk (default since 2.1.0, 152 before)") |
+| 12 | `index.html` (field `lock_pll_lat_comp`, ADPLL settings) | default of `pll_lat_comp` | `value="152"` and tooltip "152 = 9.5 clk: x_ref in phase with IN1" | reset 184 (11.5 clk) since 2.1.0 (`lock.v` l. 1107, `src/main.c` l. 362, `config_tool.py`). The value shown is overwritten by the parameters of the controller (184), so only the tooltip was wrong. **Fixed in 2.1.0-rc3** (`index.html` l. 8667: `value="184"`, tooltip "184 = 11.5 clk (default since 2.1.0, 152 before)") |

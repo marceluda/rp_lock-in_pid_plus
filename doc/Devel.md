@@ -1,6 +1,6 @@
 # Development: building and modifying the App
 
-How to build, modify, test and install `lock_in+pid_plus` v2.2.0 (branch `master`). The project is a copy of
+How to build, modify, test and install `lock_in+pid_plus` v2.2.1 (branch `master`). The project is a copy of
 `rp_lock-in_pid_h` (`lock_in+pid_harmonic` v2.3.30, its history and tags `v0.3`..`v2.3.30` are kept in this repository)
 with the lock-in reference replaced; build system, tools and tests are the ones of the base App plus the tests of the
 reference. The internal
@@ -279,9 +279,9 @@ the bus reads: see [test/](#simulations-and-tests-test).
 - Syntax check: extract the scripts and run `node --check` (as devAgent does), and run the node
   simulations of `test/`, which load the functions of `index.html`.
 - Blocks marked with comments like `[LOCK CAPTURE BEGIN]` / `[TRIG FROM GRAPH BEGIN]` are used by the
-  simulations; keep the markers. Those of 2.2.0: `[RAMP CALC]` (l. 3612-3838) and `[RAMP UI]` (l. 3840-4150), the
-  Ramp Controller; `[RESET ZOOM]` (l. 3495-3610, with the whole / half cycle of rc3); `[FORCEX]` (l. 329-356, rc4; see
-  [Structure.md](Structure.md#time-window-of-the-plot-and-force-x)).
+  simulations; keep the markers. Those of 2.2.0: `[RAMP CALC]` (l. 3719-3945) and `[RAMP UI]` (l. 3947-4257), the
+  Ramp Controller; `[RESET ZOOM]` (l. 3602-3717, with the whole / half cycle of rc3); `[FORCEX]` (l. 330-463, rc4, extended in 2.2.1:
+  retried POSTs, check of the window sent; see [Structure.md](Structure.md#time-window-of-the-plot-and-force-x)).
 
 ## Registers and `config_tool.py`
 
@@ -333,7 +333,7 @@ After adding or changing a register: run the tool, rebuild FPGA + controller + t
 | `lia_ref_tb.sv` | `test/lia_ref_sim.sh [work_dir]` (Vivado 2020.1 xsim) | the lock-in reference `lia_ref.v` inside `lock.v`: frequency of the DDS, `x_ref` = `cos_ref` with N = 0, ADPLL locked to IN1 / DIO0_P / IN2, change of source (2.0.0-rc4), harmonics N = 0, 1, 2, 31 against a model of the phase on every clock, R of a sine at (N+1)·f, −N·`pll_phase_off` with a reference on IN2 (case 7c, 2.1.0-rc2), 0x1D0 reads 0; prints `TB RESULT: PASS` |
 | `lia_ref_ui_sim.js` | `node test/lia_ref_ui_sim.js [index.html]` | the `[LIA REF]` block of the page: Frequency (units, ftw hi/lo, wheel), Demod. phase, ADPLL status text and warning, *Harmonic* (parse, apply, reject + restore, wheel limits 1 / 32, N+1 shown), Reset zoom with ref. period (95/95 in 2.1.0-rc1) |
 | `ramp_ui_sim.js` | `node test/ramp_ui_sim.js [index.html]` | the `[RAMP CALC]` / `[RAMP UI]` blocks of the page (2.2.0; 73 checks in rc4): cycle model of `gen_ramp.v` (period and value after the scan floor, triangle / sawtooth, both directions; the triangle rises after the floor in both directions), f → step (nearest frequency, float32 steps, limits), amplitude / offset round trip and clamps, parsers, wheel targets (1/10/100/1000 Hz, minimum move), zoom → limits (rising half of the triangle), UI flows (tabs, no drift on amplitude changes, sawtooth, Lock osc. screen on / zoom / follow / slow scan / capture / off / Single); part 6 (rc2): *Ramp period* in s / ms, clamp, "-0 mV"; part 7 (rc3 / rc4): half window, no tooltips, box of the tabs, tolerance $10^{-4}$ of the window |
-| `forcex_race_sim.js` | `node test/forcex_race_sim.js [index.html] [--old]` | the `[FORCEX]` block (2.2.0-rc4): harness of `lock_capture_ui_sim.js` with the real `sendParams()` / `doGetData()` / `loadParams()` / `resetZoom()` and a model of the time range code of `src/main.c` whose `forcex_flag` stays until the next POST (GET answers carry the server params of when they started): 2nd Reset zoom at 25 moments of the polling, wheel zoom from t = 0 at 25 moments, forceX of another client, forceX of the POST answer (7/7; `--old` on rc3 fails 4/25 and 25/25) |
+| `forcex_race_sim.js` | `node test/forcex_race_sim.js [index.html] [--old]` | the `[FORCEX]` block (2.2.0-rc4, 2.2.1): harness of `lock_capture_ui_sim.js` with the real `sendParams()` / `doGetData()` / `loadParams()` / `resetZoom()` / `postParamsChunks()` and a model of the time range code of `src/main.c` (since 2.2.1 it follows `main.c`: `forcex_state`, ratio 0.03, `FORCEX_STALE_MS` 1500 ms, `GUI_XMIN` / `GUI_XMAX` compared as float32, POST without a window; GET answers carry the server params of when they started). Cases 1-4 (rc4): 2nd Reset zoom at 25 moments of the polling, wheel zoom from t = 0 at 25 moments, forceX of another client, forceX of the POST answer. Case 5 (2.2.1): the POST of the 1st click times out (nginx hung 2.5 s) and is retried, the 2nd click comes during the wait, 12 runs (timed-out POST lost / served at the end of the hang / plus a GET in the new units), the retry goes without `xmin` / `xmax`, kp changed during the wait, also back to the old value. Case 6 (2.2.1, 2nd round): the POST is served at once and only its answer is lost (hook `__serve = true` of the board test), from s and from µs, 2nd click at 100 / 350 / 1000 / 1900 ms with 1 lost answer and at 2300 / 3000 ms with 2, plus 2 runs not served (16 runs); no units on the other side of ms, at most 12 POSTs per run. Case 7: a zoom 100× smaller right after a forceX, ignored by the server and sent again after `forcex_hold_ms`. **19 checks**, 19/19; `--old` on the first round of 2.2.1 fails 6b, 6c and 7b, on 2.2.0 5 checks (5c, 5e …), on rc3 4/25 and 25/25 |
 | `trig_level_test.c` | `gcc -Wall -Werror -Isrc -o /tmp/trig_level_test test/trig_level_test.c src/fpga.c -lm && /tmp/trig_level_test` | `osc_fpga_cnv_cnt_to_trig_v()` is the inverse of `osc_fpga_cnv_v_to_cnt()` for every 14-bit level (real `src/fpga.c`, v2.3.29); levels with a fraction rounded as the page, Math.round (v2.3.30) |
 
 Run them from `lock_in+pid_plus/`. All exit with code 1 on failure. `--old` runs a check against the code of
@@ -352,7 +352,11 @@ This App, 2.1.0 (CHANGELOG rc1 / rc2): `lia_ref_sim` PASS (cases 7, 7b, 7c of th
 the `index.html` of the package. 2.2.0-rc4 (CHANGELOG, `devAgent.md` 2026-11-13 11:55): all **16** node sims pass
 (new `forcex_race_sim` 7/7), `ramp_ui_sim` 73/73, `reset_zoom_sim` 57/57 (rc3), `trig_input_units_sim` with case 10
 (*Ramp period* typed as `10 ms`, 43 checks, rc2); `config_load_window_sim`, `lock_capture_ui_sim`, `lock_ctrl_ui_sim`
-and `osc_presets_sim` take the `[FORCEX]` block (they use the real `sendParams()`).
+and `osc_presets_sim` take the `[FORCEX]` block (they use the real `sendParams()`). 2.2.1 (CHANGELOG, `devAgent.md`
+2026-11-13 18:45 and 23:05): `forcex_race_sim` **19/19** (cases 5-7 new); the other node sims pass, also against the
+`index.html` of the package; `node --check` OK. The C and RTL tests were not run again (no C nor FPGA change). Board test
+of 2.2.1: PASS (`reportes/lock-in_pid_plus/2026-11-13_2312_forcex_retry2.md`, Apps folder; see
+[Structure.md](Structure.md#a-post-retried-after-a-timeout-and-a-window-that-the-server-does-not-take-221)).
 
 The Python client `control_finn.py` was tested by devAgent against a fake HTTP server of the board (Lua argument
 order, `c/lock`/`c/osc`, 2.0 scope with trigger lock, a model of the C worker, `/data` that only answers a body
@@ -367,7 +371,7 @@ with `dummy_simulator` on a second board; reports in `reportes/lock-in_pid_h_loc
 From a package (`archive/*.tar.gz` or `.zip`), extracted **on the PC**:
 
 ```bash
-tar -xzf lock_in+pid_plus-2.2.0-<build>-devbuild.tar.gz
+tar -xzf lock_in+pid_plus-2.2.1-<build>-devbuild.tar.gz
 cd <extracted folder>                    # it has upload_app.sh and the folder lock_in+pid_plus/
 ./upload_app.sh [-w] [-p port_number] rp-XXXXXX.local
 #   -w              upload only the web interface (index.html, css, js)
@@ -400,16 +404,17 @@ Notes for Ecosystem 2.0 (`testAgent.md`):
 
 ## Versioning and packages
 
-- Version: `lock_in+pid_plus/info/info.json` (`"version": "2.2.0-BUILD_NUMBER"`), `CHANGELOG.md`, `README.md`
+- Version: `lock_in+pid_plus/info/info.json` (`"version": "2.2.1-BUILD_NUMBER"`), `CHANGELOG.md`, `README.md`
   ("Current version"). Since v2.3.19 the build writes the version of `info.json` in `<title>` and in the page title
   of `target/…/index.html` (Makefile l. 101-102); the title in the source `index.html` (`Lock-in+PID plus (v2.2.0)`, l. 19) does
   not matter. Build number: `_build_number`.
   Revision: `REVISION` (default `devbuild`).
 - Package name: `lock_in+pid_plus-<VER>-<BUILD_NUMBER>-<REVISION>.{zip,tar.gz}` in `archive/`.
 - Branch `master`. Tags of this App: `v0.9.0`, `v0.9.1` (development builds), `v2.0.0-rc1` .. `rc4`, `v2.0.0`,
-  `v2.0.1` .. `v2.0.3`, `v2.1.0-rc1` .. `rc3`, `v2.1.0`, `v2.2.0-rc1` .. `rc4`, `v2.2.0`. The tags `v0.1` .. `v2.3.30`
+  `v2.0.1` .. `v2.0.3`, `v2.1.0-rc1` .. `rc3`, `v2.1.0`, `v2.2.0-rc1` .. `rc4`, `v2.2.0`, `v2.2.1`. The tags `v0.1` .. `v2.3.30`
   without a suffix of the 0.x / 2.3.x series are the history of `lock_in+pid_harmonic` (the base App). Local repository
   only (no GitHub repository yet).
 - Packages in `archive/`: 2.1.0 `lock_in+pid_plus-2.1.0-9-devbuild` (rc1), `-11-devbuild` (rc2), `-14-devbuild` (rc3);
-  2.2.0 `lock_in+pid_plus-2.2.0-15-devbuild` (rc1), `-16-` (rc2), `-17-` (rc3), **`-18-devbuild` (rc4 = 2.2.0)**; all
-  with the same `fpga.bit.bin` as 2.1.0 (`f4a55f64…`), only the web page changed.
+  2.2.0 `lock_in+pid_plus-2.2.0-15-devbuild` (rc1), `-16-` (rc2), `-17-` (rc3), **`-18-devbuild` (rc4 = 2.2.0)**; 2.2.1
+  **`lock_in+pid_plus-2.2.1-19-devbuild`** (tar.gz md5 `366737f3…`, the build of the second round); all with the same
+  `fpga.bit.bin` as 2.1.0 (`f4a55f64…`), only the web page changed.

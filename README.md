@@ -42,7 +42,8 @@ What changes with respect to `lock_in+pid_harmonic`:
   of the plot (SHIFT + wheel, box selection, X± buttons) sets the ramp limits to the zone zoomed at the same frequency
   (also with slow scans, ≥ 1.5 s); Single or another trigger turns it off. Reset Zoom with Scan floor and a triangle
   alternates whole period / rising half. The *Force X* of the server is applied once (a stale one no longer undoes a
-  window just set by the page). The four checkboxes are in two columns. See [Usage.md](doc/Usage.md#ramp-controller) and
+  window just set by the page; since 2.2.1 also when a POST is retried after a timeout of nginx, see
+  [Structure.md](doc/Structure.md#time-window-of-the-plot-and-force-x)). The four checkboxes are in two columns. See [Usage.md](doc/Usage.md#ramp-controller) and
   [App.md](doc/App.md#ramp-generator-scan).
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
   streaming, remote control (the addresses of the registers that remain are the same; `control_finn.py` adds
