@@ -261,6 +261,15 @@ is used as before. An object loaded from a `.npy` file does not resolve until `r
 | `rp.streaming_prepare()`, `.streaming_start()`, `.streaming_stop()` | streaming |
 | `HTTP_TIMEOUT` (10 s), `DATA_TIMEOUT` (0.8 s), `DATA_RETRIES` (2) | module constants: timeout of each GET; timeout and retries of `POST /data` |
 
+**Calibration (2.2.2, not changed in the Python client):** `rp.calib` parses `calib -rv` with the field names of the old
+format 1 (`FE_CH1_FS_G_HI`, `FE_CH1_DC_offs` …), and `curv(raw=False)` / `get_XY()` convert in1 / in2 with
+`(raw + FE_CHX_DC_offs) · FE_CHX_FS_G_HI`: the LV full scale with the HV offset, added. The App (since 2.2.2, see
+[Usage.md](Usage.md#volts-in-the-display-calibration-222)) and the official library subtract the offset and use the LV
+offset in LV; on RP2 (format 1) the difference is the LV offsets (IN1 210 counts, 25.6 mV). On a board with the
+universal format 5 / 6 (every STEMlab 125-14 Gen2) `calib -rv` prints other names: the client does not find them and
+uses 8192 counts = 1 V. The `calib_*` read-only parameters of the controller (`GET /data`: `calib_in1_lv` …, full
+scales in V and corrections in counts, the ones the page uses) are a better source for a future version of the client.
+
 ### Oscilloscope acquisitions
 
 ```python
@@ -598,6 +607,9 @@ Running them creates `py/__pycache__/` on the board (harmless).
 HTTP API and is kept only for specific cases (e.g. long acquisitions written on the board). v2.3.13 fixed
 `launch_lock()`/`lock_now()` and added `release_lock()`/`lock_status()` in `control_hugo.py`. New scripts
 should use the HTTP API.
+Its `get_adc_dac_calib()` / `example_calibration.py` / `set_adc_dac_calib()` read and **write the EEPROM** (`calib -w`) in
+format 1 with the sign of the old App: do not use them on a board with format 5 / 6, nor without a backup
+(`calib -rb > backup.bin`).
 
 ## Coexistence with the web page
 

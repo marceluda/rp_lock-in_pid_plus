@@ -49,7 +49,7 @@ typedef struct rp_osc_meas_res_s {
 /* Parameters indexes - these defines should be in the same order as
  * rp_app_params_t structure defined in main.c */
 //define PARAMS_NUM        81
-#define PARAMS_NUM        215   /* v2.3.23: + 4 read-only scope state params (SCOPE_GEN_PARAM ...) */
+#define PARAMS_NUM        228   /* v2.3.23: + 4 read-only scope state params (SCOPE_GEN_PARAM ...); 2.2.2: + 13 calib params (PARAMS_TAIL_NUM 17) */
 #define MIN_GUI_PARAM     0
 #define MAX_GUI_PARAM     1
 #define TRIG_MODE_PARAM   2
@@ -278,12 +278,28 @@ typedef struct rp_osc_meas_res_s {
  *  sig_gen         generation of the parameters of the trace served with this answer (GET /data)
  * The page uses them for Capture Lock (a trace of its acquisition, partial or complete, and the warning
  * "LOCKED but not captured" only if the scope is still waiting for the trigger). */
-/* lock_in+pid_plus: the last 4 parameters of rp_main_params (after the MAINDEF dock), relative to PARAMS_NUM
- * (they were the fixed numbers 208..211: config_tool.py changes the number of lock parameters) */
-#define SCOPE_GEN_PARAM        (PARAMS_NUM - 4)
-#define SCOPE_ACQ_STATE_PARAM  (PARAMS_NUM - 3)
-#define SCOPE_ACQ_GEN_PARAM    (PARAMS_NUM - 2)
-#define SIG_GEN_PARAM          (PARAMS_NUM - 1)
+/* lock_in+pid_plus: the last PARAMS_TAIL_NUM parameters of rp_main_params (after the MAINDEF dock), relative to
+ * PARAMS_NUM (they were the fixed numbers 208..211: config_tool.py changes the number of lock parameters; it writes
+ * PARAMS_NUM = lock params + PARAMS_TAIL_NUM). 2.2.2: + calib_status and the 12 calib_* params (13 more, 4 -> 17). */
+#define PARAMS_TAIL_NUM        17
+#define SCOPE_GEN_PARAM        (PARAMS_NUM - 17)
+#define SCOPE_ACQ_STATE_PARAM  (PARAMS_NUM - 16)
+#define SCOPE_ACQ_GEN_PARAM    (PARAMS_NUM - 15)
+#define SIG_GEN_PARAM          (PARAMS_NUM - 14)
+#define CALIB_STATUS_PARAM     (PARAMS_NUM - 13)   /* 2.2.2: 0 user zone, 1 factory zone, 2 nominal (src/calib.h) */
+/* 2.2.2 (calibration in the display, from lock_in+pid 2.2.17): calibration values for the page (read only, main.c) */
+#define CALIB_IN1_LV_PARAM       (PARAMS_NUM - 12)
+#define CALIB_IN1_HV_PARAM       (PARAMS_NUM - 11)
+#define CALIB_IN2_LV_PARAM       (PARAMS_NUM - 10)
+#define CALIB_IN2_HV_PARAM       (PARAMS_NUM - 9)
+#define CALIB_IN1_OFFS_LV_PARAM  (PARAMS_NUM - 8)
+#define CALIB_IN1_OFFS_HV_PARAM  (PARAMS_NUM - 7)
+#define CALIB_IN2_OFFS_LV_PARAM  (PARAMS_NUM - 6)
+#define CALIB_IN2_OFFS_HV_PARAM  (PARAMS_NUM - 5)
+#define CALIB_OUT1_FS_PARAM      (PARAMS_NUM - 4)
+#define CALIB_OUT2_FS_PARAM      (PARAMS_NUM - 3)
+#define CALIB_OUT1_OFFS_PARAM    (PARAMS_NUM - 2)
+#define CALIB_OUT2_OFFS_PARAM    (PARAMS_NUM - 1)
 
 
 /* Defines from which parameters on are AWG parameters (used in set_param() to

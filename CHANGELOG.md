@@ -1,5 +1,66 @@
 # lock_in+pid_plus
 
+## v2.2.2 (2026-11-26)
+
+**Calibration of the EEPROM in every format and in the display**: port of lock_in+pid **2.2.17** (released, board test
+PASS on RP2; commits `55b76ab`, `32e016f`, `4563c72`, `bfb70d5` of `rp_lock-in_pid`, see its CHANGELOG for the
+diagnosis of the Gen2 bug and the history of the rule), adapted to the signals of this App. C controller and web page;
+**FPGA unchanged** (`fpga.bit.bin` `f4a55f64…`, `red_pitaya.bit` `018efaa1…`). Package **2.2.2-20-devbuild**.
+
+- FIXED **`src/calib.c` / `calib.h`: the file of lock_in+pid 2.2.17, identical** (md5 `797d4a32…` / `045a9bde…`). The
+  EEPROM is decoded by its format (byte 0): universal 5 / 6 (every STEMlab 125-14 **Gen2**, and Gen1 boards recalibrated
+  with the calibration App of OS 2.x; before, IN1 read a constant > 30 V and IN2 ~0 V on them) and the old format 1
+  (LV offset at `0x34` / `0x38` when the magic is valid). User zone, else the factory zone (`0x1c00`), else nominal
+  values (1 V / 20 V, offsets 0, DAC 1 V; 2 V on Gen2); sanity limits LV 0.5-2 V, HV 10-40 V, DAC 0.5-3 V, offsets
+  ±1000. `hw_rev` `…_v2.0` → DAC chip full scale 2 V. One line `Calibration: …` in the log. **ADC offset subtracted** as
+  the official library (it was added) and the LV offset in LV (`rp_calib_adc_offs()`). On RP2 (Gen1, format 1): full
+  scales and DAC as before, LV corrections IN1 +210 / IN2 −20 counts (+25.6 / −2.4 mV).
+- ADDED read-only `calib_status` (0 user zone, 1 factory zone, 2 nominal) and a warning next to the page title
+  (`calibWarn()`), and 12 read-only `calib_*` params (full scales of IN1 / IN2 in LV / HV, their ADC corrections, DAC
+  full scales and offsets) for the page. **Adaptation:** this App numbers the last params from `PARAMS_NUM`
+  (`config_tool.py` regenerates the lock params): new `PARAMS_TAIL_NUM` 17 in `src/main.h` (`scope_gen` …
+  `sig_gen`, `calib_status`, the 12 `calib_*`, all `PARAMS_NUM - k`), `PARAMS_NUM` 215 → 228, and
+  `resources/config_tool.py` writes `PARAMS_NUM` = lock params + 17.
+- ADDED **`src/sig_scale.h`** (controller: traces, Measure, scope trigger, `scale_ch1/2`) and the **`[CALIB DISPLAY]`**
+  block of `index.html` (labels, typed voltages), same rules, $V = (n + c)\,k/8192$, Raw Mode off only:
+
+| Signal | $k$ (V of 8192 counts) | $c$ (counts) |
+|---|---|---|
+| in1, in2 | that input, its range × probe | its ADC correction |
+| in1-in2 (trigger 14, out_sw 3, PID input 8) | mean of IN1 / IN2 of the range in use (mixed ranges / probe: mean of LV) | 0 |
+| lock-in displays X, Y, R | input calibration of the *Lock-in input* (`lock_signal_sw` in1 / in2 / in1-in2; other sources nominal) | 0 |
+| pidA_in / pidB_in, PID set points (**plus**) | the PID input: in1 (9) / in2 (10) / in1-in2 (8) as above; any other input nominal | as the input |
+| ctrl_A, ctrl_B | DAC of the output they go to (not routed: the DAC of another signal of the chain, else OUT1 / OUT2) | −DAC offset when routed directly |
+| out1, out2 (scope 23 / 24, **plus**) | that DAC | −DAC offset |
+| everything else (error, Xo, Yo, signal_i, PLL error / locked, Ramp, PID out, aux, cos_ref, sin_ref, x_ref, y_ref, ext. ref (bin)) | nominal 1 V | 0 |
+
+  Selector tables of this App (`lock.v`): scope 14 x_ref, 15 y_ref, 16 ext. ref (bin), 17 Xo, 18 Yo, 19 PLL error,
+  20 PLL locked, 22 signal_i, 23 out1, 24 out2; out_sw 5 x_ref, 6 y_ref, 7 ext. ref, 8 cos_ref, 9 sin_ref, 10 PID A out,
+  11 PID B out, 14 aux_A, 15 aux_B (the same for Out1 and Out2); PID input 7 Ramp A, 8 in1-in2, 9 in1, 10 in2, 11 aux_A,
+  12 aux_B, 13 cos_ref, 14 sin_ref; lock-in input 0 in1, 1 in2, 2 in1-in2, 3 cos_ref, 4 sin_ref, 5 x_ref, 6 aux_A,
+  7 Ramp A.
+- CHANGED scope: each channel takes the scale and correction of the signal it shows (it was the IN1 / IN2 full scale of
+  channel A / B for any signal, and the HV offset added only for in1 / in2); a change of `lock_out1_sw` /
+  `lock_out2_sw` / `lock_pidA_sw` / `lock_pidB_sw` updates the worker. Labels of the page (Raw Mode off): Ramp lim,
+  mVpp / mVdc, *freq* tab, PID set points, $V_\mathrm{trg}$, lock-in displays, and (**plus**) *Ref. hysteresis* (IN1
+  full scale, IN2 with *Reference* IN2, no offset). Voltages typed with units (*Level trigger*, *Amp. p-p*, *Offset*,
+  click on the plot) → $n = \mathrm{round}(V\cdot 8192/k - c)$; plain numbers are counts, in both modes.
+- FIXED **Raw Mode = plain integers everywhere**: Measure table without the calibration correction
+  (`rp_osc_meas_convert()`), labels in `counts` (`3124 counts pp`, `0 counts dc`), lock-in displays the 28-bit
+  registers (they were / 2048), Y range of the plot in `counts`.
+- FIXED **titles of the lock-in displays after Raw Mode on → off** (they stayed `X [int]` …: `last_disp_units` read the
+  non-existent `#btn_disp_units`), and the scope **Level** field rounded to `trigLevelDecimals()` (it showed
+  `0,249999689324`; the level itself is not rounded).
+- Tests (new: `test/calib_test.c` 38/38, `test/calib_display_sim.js` 49/49 with 800 cases page = `sig_scale.h` through
+  `test/sig_scale_dump.c` and plus checks 1.14c, 1.15b, 1.15c, 4.8c, 4.13, 5.4, `test/disp_labels_sim.js` 7/7, 2.2.1
+  fails 4); `raw_trigger_sim` 58/58 (was 53), `auto_set_c_sim` 72 OK (was 64: EEPROM image with the old defaults via
+  `fake_fopen()`, 11.17-11.22 of lock_in+pid, 11.23-11.24 plus: pidA_in with input in1, out1), `trig_level_test` PASS,
+  the other 15 node sims with the counts of 2.2.1, also on the `index.html` of the package; `node --check` OK. RTL
+  testbenches not run (FPGA unchanged).
+- Docs: [Usage.md](doc/Usage.md#volts-in-the-display-calibration-222), [Devel.md](doc/Devel.md),
+  [Remote.md](doc/Remote.md) (the Python client still parses `calib -rv` with format-1 names, unchanged).
+- Board test pending (guide `reportes/lock-in_pid_plus/2026-11-26_v222_guia_prueba_calib.md` of the Apps folder).
+
 ## v2.2.1 (2026-11-13)
 
 Bug fix of *Force X* (web page only, `index.html`; FPGA `fpga.bit.bin` `f4a55f64…` and C controller the same as 2.2.0 /

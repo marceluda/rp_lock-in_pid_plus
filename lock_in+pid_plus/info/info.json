@@ -1,6 +1,6 @@
 {
     "name": "Lock-in+PID plus",
-    "version": "2.2.1-BUILD_NUMBER",
+    "version": "2.2.2-BUILD_NUMBER",
     "revision": "REVISION",
     "description": "A toolkit application for lock-in and PID implementation. Lock-in with 32-bit DDS reference (set by frequency) and external reference (DIO0_P, IN1 or IN2) through an ADPLL. Includes: Oscilloscope, Two enhanced PIDs, Ramp generator and control tools."
 }

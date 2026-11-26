@@ -1301,7 +1301,7 @@ if __name__ == '__main__' and do_main:
                            txt  = [main_defh()])
 
     replace_pattern(filename , pattern = ['^#define[ ]+PARAMS_NUM[ ]+[0-9]+'],
-                               txt     = [ '#define PARAMS_NUM        {:>3d}   /* v2.3.23: + 4 read-only scope state params (SCOPE_GEN_PARAM ...) */'.format(m[-1].index+1+4) ])
+                               txt     = [ '#define PARAMS_NUM        {:>3d}   /* v2.3.23: + 4 read-only scope state params (SCOPE_GEN_PARAM ...); 2.2.2: + 13 calib params (PARAMS_TAIL_NUM 17) */'.format(m[-1].index+1+17) ])   # 2.2.2: PARAMS_TAIL_NUM of main.h
 
 
 

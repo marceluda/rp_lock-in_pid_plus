@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **2.2.1** (package `archive/lock_in+pid_plus-2.2.1-19-devbuild`; 2.2.1 fixes the Force X of a retried POST; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
+this repository). Current version: **2.2.2** (package `archive/lock_in+pid_plus-2.2.2-20-devbuild`; 2.2.2 reads the calibration of every board, Gen2 included, and uses it in the display; 2.2.1 fixes the Force X of a retried POST; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
 
 What changes with respect to `lock_in+pid_harmonic`:
 
@@ -45,6 +45,13 @@ What changes with respect to `lock_in+pid_harmonic`:
   window just set by the page; since 2.2.1 also when a POST is retried after a timeout of nginx, see
   [Structure.md](doc/Structure.md#time-window-of-the-plot-and-force-x)). The four checkboxes are in two columns. See [Usage.md](doc/Usage.md#ramp-controller) and
   [App.md](doc/App.md#ramp-generator-scan).
+- **Calibration (2.2.2, port of lock_in+pid 2.2.17; C controller and page, same FPGA).** The EEPROM is read in the
+  universal format 5 / 6 (every STEMlab 125-14 **Gen2**; before, IN1 read a constant > 30 V and IN2 ~0 V there) and in
+  the old format 1, user zone, else factory zone, else nominal values with a warning next to the page title; the ADC
+  offset is subtracted (it was added), with the LV offset in LV; DAC full scale 2 V on Gen2. The volts shown with Raw
+  Mode off use it: in1 / in2 (and a PID input that is in1 / in2) calibrated, in1-in2 the mean, the lock-in displays by
+  the *Lock-in input*, ctrl_A / ctrl_B and out1 / out2 with the DAC, everything else 8192 counts = 1 V; Raw Mode shows
+  the plain integers everywhere (Measure included). See [Usage.md](doc/Usage.md#volts-in-the-display-calibration-222).
 - Unchanged: lock-in filters and gain of X & Y, PIDs, ramp, lock control, scope, AUTO, triggers, presets,
   streaming, remote control (the addresses of the registers that remain are the same; `control_finn.py` adds
   `set_freq_hz()`, `set_reference()`, `get_pll()`, `set_harmonic()`).
@@ -56,7 +63,7 @@ What changes with respect to `lock_in+pid_harmonic`:
 Documentation of this App: [doc/](doc/README.md) — the reference in [App.md](doc/App.md#lock-in-reference),
 [Usage.md](doc/Usage.md#lock-in-reference), [FPGA.md](doc/FPGA.md#lock-in-reference-lock_inpid_plus) and
 [Remote.md](doc/Remote.md#lock-in-reference-frequency-harmonic-external-reference). Design decisions and tests:
-[CHANGELOG](CHANGELOG.md) (v2.2.1, v2.2.0 with its rc1 … rc4, v2.1.0, v2.0.x, v0.9.x). Installation: [below](#installation) (`upload_app.sh`).
+[CHANGELOG](CHANGELOG.md) (v2.2.2, v2.2.1, v2.2.0 with its rc1 … rc4, v2.1.0, v2.0.x, v0.9.x). Installation: [below](#installation) (`upload_app.sh`).
 The rest of this README is the one of `lock_in+pid_harmonic` (the App this one comes from); its "Current version"
 2.3.30 is the one of the base App.
 

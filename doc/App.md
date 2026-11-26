@@ -60,7 +60,7 @@ ctrl_B = PID B out + Ramp B (+ jump B)     → usually sent to OUT2
 | Board | STEMlab 125-14 (Zynq 7010, model Z10) | `fpga/README.md` |
 | Ecosystem | 2.0 (RedPitaya_OS 2.04-35 tested); FPGA loaded by `fpga.sh` with `fpgautil` | `fpga.sh`, test reports |
 | FPGA clock | 125 MHz (8 ns) | `src/fpga.c` l. 50, top |
-| ADC / DAC | 14 bit, 125 MS/s; signals are 14-bit signed, 8192 counts = 1 V | `lock.v`, `index.html` |
+| ADC / DAC | 14 bit, 125 MS/s; signals are 14-bit signed, 8192 counts = 1 V (nominal; since 2.2.2 the display uses the calibration of the EEPROM for in1 / in2, the lock-in displays, ctrl_A / ctrl_B and out1 / out2, see [Usage.md](Usage.md#volts-in-the-display-calibration-222)) | `lock.v`, `index.html`, `src/calib.c`, `src/sig_scale.h` |
 | FPGA timing | 2.1.0-rc2: WNS −0.816 ns (544 endpoints), all in paths inherited from the base App (PID A/B, LPF X/Y, scope decimator); the new logic (`lia_ref`, ADPLL, harmonic multiplier) has no negative slack. Works in practice (as the base App, whose WNS was −0.888 ns in v2.3.20). LUT 71.9 %, DSP 35/80, BRAM 20/60. Bus reads of the lock module are exact since v2.3.17 ([FPGA.md](FPGA.md#lock-module-0x40600000)) | CHANGELOG v2.1.0 (rc1, rc2) |
 
 ## Oscilloscope
@@ -192,7 +192,7 @@ CHANGELOG v2.2.0, checked against a cycle model of `gen_ramp.v` (`test/ramp_ui_s
 | Steps per period N | triangle **N = 2 · (hig − low)**; sawtooth **N = (hig − low) + 1** (the jump back is one step). One period goes from scan floor to scan floor |
 | Period, frequency | **T = N · (`ramp_step` + 1) · 8 ns**, **f = 125 MHz / (N · (`ramp_step` + 1))**. E.g. ±5000, `ramp_step` = 400, triangle → 64.16 ms (test configurations, [panel](Usage.md#ramp-controller)); `ramp_step` = 187499 triangle → 30.00 s ([slow scans](Usage.md#slow-scans)); Amp. 8000 triangle, step 77 → 100.1603 Hz (board test 2.2.0-rc1) |
 | Frequency range | from 125 MHz / (N · $2^{31}$) (largest step used by the page) to 125 MHz / N (step 0): for ±5000 (N = 20000, triangle) 2.9 µHz … 6.25 kHz. The resolution is that of the integer step: coarse near step 0 (e.g. Amp. 8000: 7812.5, 3906, 2604 Hz for steps 0, 1, 2) |
-| Amplitude, offset (tab *freq*) | Amp. p-p = hig − low (counts; mVpp = Amp · 1000 / 8192); Offset = floor((hig + low) / 2). Inverse: low = Offset − floor(Amp / 2), hig = low + Amp (exact round trip, odd amplitudes too) (`rampAmpOffOf()` / `rampLimsOf()`, `index.html` l. 3792-3800) |
+| Amplitude, offset (tab *freq*) | Amp. p-p = hig − low (counts; mVpp = Amp · 1000 / 8192); Offset = floor((hig + low) / 2). Inverse: low = Offset − floor(Amp / 2), hig = low + Amp (exact round trip, odd amplitudes too) (`rampAmpOffOf()` / `rampLimsOf()`, `index.html` l. 3994-4002) |
 | `ramp_step` as a parameter | the C controller keeps it as a float32 (`src/main.c` l. 372) and `lock.c` writes `(int)value` (l. 285): above $2^{24}$ only the integers of a float32 reach the register (2, 4 … 128 apart). The *freq* tab only uses such steps, at most $2^{31}-128$ = 2147483520 (`ramp_step_max`, `index.html` l. 3731); since 2.2.0-rc2 the *period* tab clamps and rounds the same way. The register itself is 32 bits (`lock.v` l. 61) |
 | Second output | `ramp_B = ramp_A · ramp_B_factor / 4096` (factor −4096..4096 in the UI, i.e. −1..1) |
 | Triggers | "Scan floor" (low limit reached) and "Scan ceil" (high limit), for the scope and for the time trigger of the lock (`gen_ramp.v` l. 173-174) |
