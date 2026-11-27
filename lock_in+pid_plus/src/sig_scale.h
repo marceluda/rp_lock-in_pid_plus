@@ -21,7 +21,11 @@
  *    (demodulated values). Other sources (cos_ref, sin_ref, x_ref, aux_A, Ramp A): nominal. Not used by the controller.
  *  - PID inputs (pidA_in / pidB_in, also the PID set points of the page): the scale of the signal chosen by
  *    lock_pidA_sw / lock_pidB_sw. lock_in+pid_plus (unlike lock_in+pid) can take in1 (9), in2 (10) and in1-in2 (8)
- *    directly: then the rules above (in1 / in2 with their ADC offset); every other source is nominal.
+ *    directly: then the rules above (in1 / in2 with their ADC offset); every other source is nominal. PENDING
+ *    DECISION of the user (the other lock-in Apps keep them nominal): ONE-LINE SWITCH RP_SIG_PID_IN_CALIB below (1
+ *    input calibration, the rule of 2.2.2; 0 nominal, as lock_in+pid); the page has the same switch
+ *    (calib_pid_in_calib of [CALIB DISPLAY]): change both (test/calib_display_sim.js checks that they agree).
+ *    (2.2.2, 2nd commit; the same switch as lock_in+pid_harmonic2 2.4.16, with the other default.)
  *  - ctrl_A / ctrl_B: full scale of the DAC (be_chX_fs = FS_DAC / gainCalc) of the output they go to. Routed directly
  *    by out1_sw / out2_sw (12 / 13; first OUT1, then OUT2): that DAC and its offset (c = -be_chX_dc_offs, official
  *    library: n = V*8192/FS + offset), the volts at the connector. Not routed: the DAC where another signal of its
@@ -43,6 +47,13 @@
 
 #include <stdint.h>
 #include "calib.h"
+
+/* ONE-LINE SWITCH (pending decision of the user): PID inputs in1 / in2 / in1-in2 with the input calibration (1, the
+ * rule of this App) or nominal (0, as lock_in+pid). The page: calib_pid_in_calib of [CALIB DISPLAY] (index.html), the
+ * same value. */
+#ifndef RP_SIG_PID_IN_CALIB
+#define RP_SIG_PID_IN_CALIB 1
+#endif
 
 /* signals (not FPGA codes: the selectors map their codes to these) */
 enum {
@@ -92,13 +103,16 @@ static inline int rp_sig_of_osc_sw(int sw)
     return RP_SIG_ZERO;   /* 25 .. 31: 0 */
 }
 
-/* PID input selector (lock_pidA_sw / lock_pidB_sw, lock.v i_muxer5_pidA/B) -> signal */
+/* PID input selector (lock_pidA_sw / lock_pidB_sw, lock.v i_muxer5_pidA/B) -> signal; in1-in2, in1, in2 (8, 9, 10)
+ * by the switch RP_SIG_PID_IN_CALIB (1: input calibration, 0: nominal) */
 static inline int rp_sig_of_pid_sw(int sw)
 {
     static const int t[] = {
         RP_SIG_INT /* error */, RP_SIG_INT /* Xo */, RP_SIG_INT /* Yo */, RP_SIG_ZERO, RP_SIG_ZERO, RP_SIG_ZERO,
         RP_SIG_INT /* signal_i */, RP_SIG_RAMP_A, RP_SIG_IN1_IN2, RP_SIG_IN1, RP_SIG_IN2, RP_SIG_AUX_A, RP_SIG_AUX_B,
         RP_SIG_COS_REF, RP_SIG_SIN_REF, RP_SIG_ZERO };
+    if(!RP_SIG_PID_IN_CALIB && sw >= 8 && sw <= 10)
+        return RP_SIG_INT;
     if(sw >= 0 && sw < (int)(sizeof(t) / sizeof(t[0])))
         return t[sw];
     return RP_SIG_INT;
@@ -170,7 +184,7 @@ static inline double rp_sig_in_common_fs(const rp_calib_params_t *c, const rp_si
 static inline int rp_sig_scale(const rp_calib_params_t *c, const rp_sig_sel_t *s, int sig, double *fs_v, int32_t *offs)
 {
     int d, lockin = 0;
-    if(sig == RP_SIG_PIDA_IN) sig = rp_sig_of_pid_sw(s->pidA_sw);   /* plus: in1 / in2 / in1-in2 calibrated */
+    if(sig == RP_SIG_PIDA_IN) sig = rp_sig_of_pid_sw(s->pidA_sw);   /* plus: in1 / in2 / in1-in2 calibrated (RP_SIG_PID_IN_CALIB) */
     if(sig == RP_SIG_PIDB_IN) sig = rp_sig_of_pid_sw(s->pidB_sw);
     if(sig == RP_SIG_LOCKIN) { sig = rp_sig_of_signal_sw(s->signal_sw); lockin = 1; }
 
