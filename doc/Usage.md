@@ -586,9 +586,9 @@ the EEPROM). Raw Mode off:
 | Signal | $k$ | $c$ |
 |---|---|---|
 | in1, in2 (scope traces, Measure, trigger, labels) | full scale of that input in its range (*Gain settings*: Channel 1 = IN1, Channel 2 = IN2) × probe attenuation | ADC offset of that input and range |
-| in1-in2 (*Signal for trigger* 14, PID input 8) | mean of the IN1 and IN2 full scales of the range in use (× probe). IN1 and IN2 with different range or probe: mean of the LV full scales (approximate) | 0 |
+| in1-in2 (*Signal for trigger* 14) | mean of the IN1 and IN2 full scales of the range in use (× probe). IN1 and IN2 with different range or probe: mean of the LV full scales (approximate) | 0 |
 | Lock-in displays under the scope (X, Y, R; labels only) | input calibration of the *Lock-in input*: in1 → IN1 full scale (range × probe), in2 → IN2, in1-in2 → the mean above; other inputs (cos_ref, sin_ref, x_ref, aux_A, Ramp A): nominal 1 V | 0 (demodulated values) |
-| pidA_in / pidB_in and the PID set points | the scale of the *input* of that PID: in1 (9) / in2 (10) / in1-in2 (8) as above (in1 / in2 with their offset); any other input nominal | as the input |
+| pidA_in / pidB_in and the PID set points | **nominal** 1 V for every input of the PID, also in1 (9) / in2 (10) / in1-in2 (8) (decision of the user, 2026-11-27; see below) | 0 |
 | ctrl_A, ctrl_B (what an output gives) | full scale of the DAC of the output they go to (*Out1* / *Out2*); not routed: the DAC where another signal of its chain (PID A out, aux_A) is routed, else OUT1 for ctrl_A and OUT2 for ctrl_B | −DAC offset when routed directly to that output (volts at the connector), else 0 |
 | out1, out2 (scope signals 23 / 24: the integers that the DACs get, modulation included) | full scale of that DAC | −DAC offset |
 | Everything else: error, Xo, Yo, signal_i, PLL error / locked, Ramp A / B, PID A / B out, aux_A / aux_B, cos_ref, sin_ref, x_ref, y_ref, ext. ref (bin), routed to an output or not | **nominal** 1 V (8192 counts = 1 V, the factory conversion, the same on every board) | 0 |
@@ -597,14 +597,16 @@ the EEPROM). Raw Mode off:
   and offset, the ramp and the PID output with 8192 counts = 1 V. E.g. Gen2 with ctrl_A on Out1, ramp 5000 counts and
   PID out 0: Ramp A reads 610 mV and ctrl_A $(5000 - 290)\cdot 2.321/8192$ = 1334 mV; RP2 (Gen1, DAC 1.0489 V):
   610 mV and 640 mV.
-- **PID inputs in1 / in2 / in1-in2** (PID input 9 / 10 / 8): the input calibration (in1 / in2 with their ADC offset, the mean for
-  in1-in2), unlike lock_in+pid and the harmonic Apps (nominal there). This is a pending decision of the user, kept as a
-  one-line switch (2.2.2, 2nd commit): `RP_SIG_PID_IN_CALIB` (1) in `src/sig_scale.h` and `calib_pid_in_calib` (`true`) in
-  `[CALIB DISPLAY]` of `index.html`, changed together.
+- **PID inputs in1 / in2 / in1-in2** (PID input 9 / 10 / 8): **nominal**, 8192 counts = 1 V, offset 0, as every other
+  PID input and as in all the lock-in Apps (**decision of the user, 2026-11-27**; 2.2.2, 3rd commit). E.g. RP2: set
+  point 1000 counts with PID input in1 → `122.07 mV`. Up to the 2nd commit of 2.2.2 they took the input calibration
+  (in1 / in2 with their ADC offset, the mean for in1-in2: `147.71 mV` on RP2). Kept as a one-line switch:
+  `RP_SIG_PID_IN_CALIB` (0) in `src/sig_scale.h` and `calib_pid_in_calib` (`false`) in `[CALIB DISPLAY]` of
+  `index.html`, changed together (1 / `true` gives back the input calibration).
 - **Number format of the lock-in displays** (2.2.2, 2nd commit): plain decimals with an SI prefix, with at least the digits of the
   integer part (`116 uV`); never exponential notation (bug 11: with in2 in HV a display read `1.2e+2 uV`).
 - **Labels of the page:** Ramp hig / low lim, mVpp and mVdc, the *freq* tab (Amp. p-p, Offset, low, high): nominal;
-  PID A / B set point: scale of the PID input; $V_\mathrm{trg}$ of the level trigger: scale of its *Signal for trigger*
+  PID A / B set point: nominal (any PID input); $V_\mathrm{trg}$ of the level trigger: scale of its *Signal for trigger*
   (in1 / in2 / in1-in2 calibrated, the others nominal); the lock-in displays: scale of the *Lock-in input*; *Ref.
   hysteresis*: full scale of IN1 (IN2 with *Reference* IN2), no offset.
 - **Typed voltages** (*Level trigger*, *Amp. p-p*, *Offset*, click on the plot for the level trigger) are converted with
@@ -842,8 +844,11 @@ slowly, and waits until it answers fast again.
 
 - The **Slow outputs** selectors have no effect; the **R|Phase Mode** button is disabled.
 - *Time trigger* values above $2^{24}$ ticks (134 ms) set from the page are rounded to the float32 grid (≤ 1 µs).
-- *Ramp hig lim* / *Ramp low lim* (tab *period*) do not accept `mV` / `V`: they are `<input type="number">` fields
-  ([Typing values with units](#typing-values-with-units)); use *Amp. p-p* / *Offset* of the *freq* tab.
+- *Ramp hig lim* / *Ramp low lim* (tab *period*) and the *PID set points* do not accept `mV` / `V`: they are
+  `<input type="number">` fields ([Typing values with units](#typing-values-with-units)); use *Amp. p-p* / *Offset* of
+  the *freq* tab. Decision of the user (2026-11-27): these fields stay as they are.
+- In Raw Mode the units of the Measure table are `int` / `intpp` (the labels of the page say `counts`); decision of the
+  user (2026-11-27): they stay as they are.
 - The mouse wheel over *Ramp period* does not move the step above $2^{24}$ (16777216 steps; with N = 16000 a period of
   ≈ 2147 s): the parameter travels as a float32, and ±1 rounds back to the same value (granularity 2 … 128 there). At
   the maximum 2147483520, wheel −1 sends 2147483519 and 2147483520 comes back (board test 2.2.0-rc2). Typing a value

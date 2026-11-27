@@ -51,8 +51,9 @@
  *      2.2.2 (port of lock_in+pid 2.2.17, 11.17-11.22): Measure in Raw Mode without the calibration correction (raw
  *      integers), in volts with it; scale of the signal of the scope channel (src/sig_scale.h): ctrl_A with the DAC full
  *      scale, in2 on CH1 with the range of IN2; the read-only calib_* params of the page; references and Ramp A nominal
- *      1 V. lock_in+pid_plus only (11.23-11.24): pidA_in with PID A input = in1 (lock_pidA_sw 9) takes the IN1
- *      calibration (scale and correction 585), with error (0) nominal; out1 (scope 23) the DAC full scale.
+ *      1 V. lock_in+pid_plus only (11.23-11.24): pidA_in with PID A input = in1 (lock_pidA_sw 9) is nominal (1 V,
+ *      no correction: RP_SIG_PID_IN_CALIB 0, decision of the user 2026-11-27; built with -DRP_SIG_PID_IN_CALIB=1 it
+ *      takes the IN1 calibration, scale and correction 585), with error (0) nominal; out1 (scope 23) the DAC full scale.
  *
  * Build and run: test/auto_set_c_sim/run.sh [src dir]     (exit code 1 if a check fails)
  */
@@ -72,6 +73,7 @@
 #include "worker.h"
 #include "fpga.h"
 #include "fpga_lock.h"
+#include "sig_scale.h"   /* RP_SIG_PID_IN_CALIB: the one-line switch of the PID inputs in1 / in2 / in1-in2 (11.23) */
 
 /* ---------------------------------------------------------------- /dev/mem as plain memory */
 #define FAKE_FD 900
@@ -956,14 +958,21 @@ int main(void)
             usleep(200000);
             check("11.22 CH1 = sin_ref not routed / Ramp A: nominal 1 V (scale_ch1 1 / 0.6543)",
                   fabsf(mx - 1 / fs_in1) < 1e-3 && fabsf(get("scale_ch1") - 1 / fs_in1) < 1e-3, "sin_ref %.5f, ramp_A %.5f", mx, get("scale_ch1"));
-            /* lock_in+pid_plus: PID A input = in1 (lock_pidA_sw 9): pidA_in is in1 (IN1 LV scale and correction 585);
-             * the sine of the fake FPGA is on the ADC CH1, so the pidA_in trace of this sim is that sine as well */
+            /* lock_in+pid_plus: PID A input = in1 (lock_pidA_sw 9): pidA_in nominal (RP_SIG_PID_IN_CALIB 0, decision of
+             * the user 2026-11-27); with the switch at 1, in1 (IN1 LV scale and correction 585). The sine of the fake
+             * FPGA is on the ADC CH1, so the pidA_in trace of this sim is that sine as well */
             post("lock_oscA_sw", 8.0, "lock_pidA_sw", 9.0, "lock_out1_sw", 0.0, NULL);
             usleep(400000);
             mx = get("meas_max_ch1");
-            check("11.23 CH1 = pidA_in, PID A input in1: IN1 scale (scale_ch1 1) and correction 585 in Measure (plus)",
+#if RP_SIG_PID_IN_CALIB
+            check("11.23 CH1 = pidA_in, PID A input in1 (RP_SIG_PID_IN_CALIB 1): IN1 scale (scale_ch1 1) and correction 585 in Measure (plus)",
                   fabsf(get("scale_ch1") - 1) < 1e-4 && fabsf(mx - 3585 * fs_in1 / 8192) <= 5 * fs_in1 / 8192,
                   "scale_ch1 %.5f, max %.5f V, expected %.5f V", get("scale_ch1"), mx, 3585 * fs_in1 / 8192);
+#else
+            check("11.23 CH1 = pidA_in, PID A input in1 (RP_SIG_PID_IN_CALIB 0): nominal 1 V (scale_ch1 1 / 0.6543), no correction in Measure (plus)",
+                  fabsf(get("scale_ch1") - 1 / fs_in1) < 1e-3 && fabsf(mx - 3000.0f / 8192) <= 5.0f / 8192,
+                  "scale_ch1 %.5f, max %.5f V, expected %.5f V", get("scale_ch1"), mx, 3000.0f / 8192);
+#endif
             post("lock_pidA_sw", 0.0, NULL);   /* error: nominal */
             usleep(200000);
             mx = get("scale_ch1");

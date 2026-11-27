@@ -3690,15 +3690,15 @@
   // as V = (n + c) * k / 8192, k = volts of 8192 counts, c = correction in counts:
   //  - in1 / in2: full scale of that input in its range (gain_ch1 / gain_ch2 = jumper of IN1 / IN2) times its probe
   //    attenuation, c = ADC offset correction of that input and range ('input');
-  //  - in1-in2 (level trigger 14, PID input 8): the mean of the IN1 / IN2 full scales of the range in use (x probe); IN1
+  //  - in1-in2 (level trigger 14, PID input 8 only with calib_pid_in_calib): the mean of the IN1 / IN2 full scales of the range in use (x probe); IN1
   //    and IN2 in different range or probe: mean of the LV full scales (approximate). c = 0 ('mean');
   //  - 'lockin' (the lock-in displays X, Y, R): input calibration of the lock-in input (lock_signal_sw): in1 -> IN1 full
   //    scale (range x probe), in2 -> IN2, in1-in2 -> the mean; c = 0 (demodulated values); other sources nominal;
   //  - PID inputs and set points: the scale of the source of lock_pidA_sw / lock_pidB_sw (lock_in+pid_plus can take
-  //    in1 9, in2 10, in1-in2 8 directly: then the rules above, offset included; every other source nominal). PENDING
-  //    DECISION of the user (the other lock-in Apps keep them nominal): ONE-LINE SWITCH calib_pid_in_calib below (the
-  //    controller has the same switch: RP_SIG_PID_IN_CALIB of src/sig_scale.h; both must be changed together,
-  //    test/calib_display_sim.js checks it) (2.2.2, 2nd commit);
+  //    in1 9, in2 10, in1-in2 8 directly): NOMINAL, 8192 counts = 1 V, c = 0, as every other source (DECISION of the
+  //    user, 2026-11-27, the same in all the lock-in Apps). ONE-LINE SWITCH calib_pid_in_calib below (true: in1 / in2 /
+  //    in1-in2 with the rules above, offset included; the controller has the same switch: RP_SIG_PID_IN_CALIB of
+  //    src/sig_scale.h; both must be changed together, test/calib_display_sim.js checks it) (2.2.2, 2nd commit);
   //  - ctrl_A / ctrl_B: full scale of the DAC of the output they go to; routed directly (lock_out1_sw / lock_out2_sw
   //    12 / 13, first OUT1): that DAC, c = -DAC offset (volts at the connector); not routed: the DAC where another
   //    signal of its chain is routed, else OUT1 for ctrl_A / OUT2 for ctrl_B, c = 0 ('out');
@@ -3710,7 +3710,7 @@
   // ("counts"), no scale, no offset. A voltage typed with units (V, mV) is converted with the scale of its signal in
   // both modes; a number without units is the integer as it is.
   // Without the calib_* params (older controller, node sims): nominal values, 8192 counts = 1 V, offsets 0.
-  var calib_pid_in_calib = true;   // ONE-LINE SWITCH: true = PID inputs in1 / in2 / in1-in2 with the input calibration
+  var calib_pid_in_calib = false;   // ONE-LINE SWITCH: true = PID inputs in1 / in2 / in1-in2 with the input calibration
   var calib_nominal = { calib_in1_lv: 1, calib_in1_hv: 20, calib_in2_lv: 1, calib_in2_hv: 20,
                         calib_in1_offs_lv: 0, calib_in1_offs_hv: 0, calib_in2_offs_lv: 0, calib_in2_offs_hv: 0,
                         calib_out1_fs: 1, calib_out2_fs: 1, calib_out1_offs: 0, calib_out2_offs: 0 };
@@ -3767,7 +3767,7 @@
   function calibSigScale(p, sig) {
     p = p || {};
     var raw = !!Number(p.lock_osc_raw_mode), lockin = false;
-    if(sig === 'pidA_in') sig = calibSigOfPid(p.lock_pidA_sw);   // plus: in1 / in2 / in1-in2 calibrated (calib_pid_in_calib), the rest nominal
+    if(sig === 'pidA_in') sig = calibSigOfPid(p.lock_pidA_sw);   // nominal (in1 / in2 / in1-in2 calibrated only with calib_pid_in_calib)
     if(sig === 'pidB_in') sig = calibSigOfPid(p.lock_pidB_sw);
     if(sig === 'lockin') { sig = calib_signal_sig[Math.round(Number(p.lock_signal_sw))] || 'int'; lockin = true; }
     if(sig === 'in1' || sig === 'in2') {

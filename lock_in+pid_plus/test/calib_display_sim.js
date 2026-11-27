@@ -5,7 +5,8 @@
 //      lock_in+pid_plus: the PID inputs in1 / in2 / in1-in2 (lock_pidA_sw 9 / 10 / 8) with the input rules, the scope
 //      signals out1 / out2 (23 / 24) with their DAC; selectors of plus (x_ref, y_ref, ext. ref (bin), no F1..F3 / sq).
 //      2.2.2, 2nd commit: the PID inputs in1 / in2 / in1-in2 behind the one-line switch calib_pid_in_calib /
-//      RP_SIG_PID_IN_CALIB (pending decision, default 1 here): both positions tested, page = C.
+//      RP_SIG_PID_IN_CALIB: both positions tested, page = C. Default 0 (nominal, 8192 counts = 1 V, c 0), decision of
+//      the user (2026-11-27), the same in all the lock-in Apps (it was 1, input calibration, in the 2nd commit).
 //   1. calibSigScale(): scale of each kind of signal with no calibration params (old controller: 8192 counts = 1 V),
 //      with the calibration of RP2 (Gen1, format 1) and of a Gen2 Pro v2.0 (format 6), the values of test/calib_test.c.
 //   2. The same table as the controller (src/sig_scale.h, compiled with gcc: test/sig_scale_dump.c): 800 cases.
@@ -140,24 +141,32 @@ const osc = sw => G('calibSigOfOsc')(sw);
   check('1.14b PID inputs (Ramp A, 0, aux_A, error, signal_i, sin_ref): nominal', nomAll(g2i, ['pidA_in', 'pidB_in']) &&
         nomAll(g2j, ['pidA_in', 'pidB_in']) && nomAll(g2k, ['pidA_in', 'pidB_in']));
   const g1i = P(GEN1, { lock_pidA_sw: 9, lock_pidB_sw: 10 }), g2m2 = P(GEN2, { lock_pidA_sw: 8, lock_pidB_sw: 10, gain_ch2: 1 });
-  check('1.14c (plus) PID input in1 (9) / in2 (10): the input calibration with its ADC offset (Gen1: c +210 / -20; Gen2 in2 HV: ' +
-        'k 28.9116 c 5); in1-in2 (8): the mean, c 0',
-        S(g1i, 'pidA_in').k === 1 && S(g1i, 'pidA_in').c === 210 && S(g1i, 'pidA_in').kind === 'input' &&
-        S(g1i, 'pidB_in').c === -20 && S(g2m2, 'pidB_in').k === 28.9116 && S(g2m2, 'pidB_in').c === 5 &&
-        S(g2m2, 'pidA_in').kind === 'mean' && S(g2m2, 'pidA_in').c === 0 && G('calib_pid_in_calib') === true);
+  check('1.14c PID input in1 (9) / in2 (10) / in1-in2 (8): NOMINAL by default (decision of the user, 2026-11-27): k 1, c 0, ' +
+        'calib_pid_in_calib = false',
+        [S(g1i, 'pidA_in'), S(g1i, 'pidB_in'), S(g2m2, 'pidA_in'), S(g2m2, 'pidB_in')].every(x => x.kind === 'nom' && x.k === 1 && x.c === 0) &&
+        G('calib_pid_in_calib') === false);
   const sw0 = ctx.calib_pid_in_calib;
-  ctx.calib_pid_in_calib = false;   // the other position of the one-line switch (as lock_in+pid and the harmonic Apps)
-  const sw1 = [S(g1i, 'pidA_in'), S(g1i, 'pidB_in'), S(g2m2, 'pidA_in'), S(g2m2, 'pidB_in'), S(g2i, 'pidA_in')];
+  ctx.calib_pid_in_calib = true;   // the other position of the one-line switch (the first rule of 2.2.2)
+  const sw1 = S(g1i, 'pidA_in').k === 1 && S(g1i, 'pidA_in').c === 210 && S(g1i, 'pidA_in').kind === 'input' &&
+              S(g1i, 'pidB_in').c === -20 && S(g2m2, 'pidB_in').k === 28.9116 && S(g2m2, 'pidB_in').c === 5 &&
+              S(g2m2, 'pidA_in').kind === 'mean' && S(g2m2, 'pidA_in').c === 0;
+  const sw1b = S(g2i, 'pidA_in');
   ctx.calib_pid_in_calib = sw0;
-  check('1.14e switch calib_pid_in_calib = false: PID inputs in1 / in2 / in1-in2 nominal (k 1, c 0), the others unchanged',
-        sw1.every(x => x.kind === 'nom' && x.k === 1 && x.c === 0), JSON.stringify(sw1.map(x => x.kind)));
+  check('1.14e switch calib_pid_in_calib = true: PID input in1 (9) / in2 (10) with the input calibration and its ADC offset ' +
+        '(Gen1: c +210 / -20; Gen2 in2 HV: k 28.9116 c 5); in1-in2 (8): the mean, c 0; the others unchanged',
+        sw1 && sw1b.kind === 'nom' && sw1b.k === 1 && sw1b.c === 0);
   check('1.15 selectors: scope 1 in1, 4 ctrl_A, 6 ramp_A, 8 pidA_in, 22 (Xo) int; lock trig 12 in1, 14 in1_in2, 10 ramp_A, 0 int',
         osc(1) === 'in1' && osc(4) === 'ctrl_A' && osc(6) === 'ramp_A' && osc(8) === 'pidA_in' && osc(22) === 'int' &&
         G('calibSigOfTrig')(12) === 'in1' && G('calibSigOfTrig')(14) === 'in1_in2' && G('calibSigOfTrig')(10) === 'ramp_A' && G('calibSigOfTrig')(0) === 'int');
-  check('1.15b (plus) selectors: scope 14 x_ref, 16 ref_bin, 17 Xo int, 21 zero, 23 out1, 24 out2, 25 zero; PID 9 in1, 10 in2, 8 in1_in2',
+  const pidSel = () => [G('calibSigOfPid')(9), G('calibSigOfPid')(10), G('calibSigOfPid')(8)].join(' ');
+  const pidSel0 = pidSel();
+  ctx.calib_pid_in_calib = true;
+  const pidSel1 = pidSel();
+  ctx.calib_pid_in_calib = sw0;
+  check('1.15b (plus) selectors: scope 14 x_ref, 16 ref_bin, 17 Xo int, 21 zero, 23 out1, 24 out2, 25 zero; PID 9 / 10 / 8 int ' +
+        '(switch true: in1, in2, in1_in2)',
         osc(14) === 'x_ref' && osc(16) === 'ref_bin' && osc(17) === 'int' && osc(21) === 'zero' && osc(23) === 'out1' &&
-        osc(24) === 'out2' && osc(25) === 'zero' && G('calibSigOfPid')(9) === 'in1' && G('calibSigOfPid')(10) === 'in2' &&
-        G('calibSigOfPid')(8) === 'in1_in2');
+        osc(24) === 'out2' && osc(25) === 'zero' && pidSel0 === 'int int int' && pidSel1 === 'in1 in2 in1_in2', pidSel0 + ' / ' + pidSel1);
   const g2z = P(GEN2, { lock_out1_sw: 0, lock_out2_sw: 0 });
   check('1.15c (plus) out1 / out2 (scope 23 / 24): DAC full scale and -offset of that output, routed or not (Gen2: 2.3210 c -290, 2.3234 c -301; Gen1 1.0489 c 0)',
         [g2, g2z].every(p => S(p, 'out1').k === 2.321 && S(p, 'out1').c === -290 && S(p, 'out2').k === 2.3234 && S(p, 'out2').c === -301 &&
@@ -204,11 +213,11 @@ function dumpCompare(sw) {
   else {
     check('2.1 page = controller (sig_scale.h) for ' + r0.cnt + ' cases (Gen1 / Gen2, random settings, scope signals, lock-in displays, in1-in2)',
           r0.cnt === 800 && r0.bad === 0, r0.bad ? r0.bad + ' differ, e.g. ' + r0.first : '');
-    check('2.2 one-line switch of the PID inputs in the same position in the page and in the C (calib_pid_in_calib = RP_SIG_PID_IN_CALIB = 1)',
-          r0.cswitch === (G('calib_pid_in_calib') ? 1 : 0) && r0.cswitch === 1, 'C ' + r0.cswitch + ', page ' + G('calib_pid_in_calib'));
-    const r1 = dumpCompare(0);
-    check('2.3 the other position of the switch (C -DRP_SIG_PID_IN_CALIB=0, page calib_pid_in_calib = false): page = controller for ' + r1.cnt + ' cases',
-          r1.err === undefined && r1.cnt === 800 && r1.bad === 0 && r1.cswitch === 0, r1.err || (r1.bad ? r1.bad + ' differ, e.g. ' + r1.first : ''));
+    check('2.2 one-line switch of the PID inputs in the same position in the page and in the C (calib_pid_in_calib = RP_SIG_PID_IN_CALIB = 0)',
+          r0.cswitch === (G('calib_pid_in_calib') ? 1 : 0) && r0.cswitch === 0, 'C ' + r0.cswitch + ', page ' + G('calib_pid_in_calib'));
+    const r1 = dumpCompare(1);
+    check('2.3 the other position of the switch (C -DRP_SIG_PID_IN_CALIB=1, page calib_pid_in_calib = true): page = controller for ' + r1.cnt + ' cases',
+          r1.err === undefined && r1.cnt === 800 && r1.bad === 0 && r1.cswitch === 1, r1.err || (r1.bad ? r1.bad + ' differ, e.g. ' + r1.first : ''));
   }
 }
 
@@ -293,11 +302,12 @@ function setFields(v) { for(const k in v) E(k).value = String(v[k]); }
   const fields = { lock_ramp_step: 400, lock_ramp_low_lim: -5000, lock_ramp_hig_lim: 5000, lock_ramp_B_factor: 4096,
                    lock_pidA_sp: 1000, lock_pidA_kp: 100, lock_pidA_ki: 0, lock_pidA_kd: 0, lock_pidA_PSR: 3, lock_pidA_ISR: 8,
                    lock_pidA_DSR: 0, lock_pidA_SAT: 13, lock_lock_trig_val: 0, lock_lock_trig_time_val: 0, lock_ctrl_aux_trig_type: 2 };
-  const run = (local, withCalib) => {
+  const run = (local, withCalib, pidInCalib) => {   // pidInCalib: position of the one-line switch (default: the page's)
     setFields(fields);
     for(const id of ['lock_ramp_low_lim_text', 'lock_ramp_hig_lim_text', 'lock_ramp_text', 'lock_pidA_sp_text', 'lock_lock_trig_val_text'])
       E(id).html = '';
     const c = uiCtx(local, withCalib);
+    if(pidInCalib !== undefined) c.calib_pid_in_calib = pidInCalib;
     let err = '';
     try { c.__get('lock_ramp_step_update')(); } catch(e) { err += 'ramp: ' + e.message + ' '; }
     try { c.__get('lock_pidA_update')(); } catch(e) { err += 'pidA: ' + e.message + ' '; }
@@ -353,14 +363,22 @@ function setFields(v) { for(const k in v) E(k).value = String(v[k]); }
         rawV[0] === '4096' && rawV[1] === '4096' && offN.join() === '1234,4321,-77' && rawN.join() === '1234,4321,-77',
         rawV.join() + ' | ' + offN.join() + ' | ' + rawN.join());
   fields.lock_pidA_sp = 1000; fields.lock_ramp_hig_lim = 5000; fields.lock_lock_trig_val = 0;
-  // lock_in+pid_plus: PID A input in1 (lock_pidA_sw 9): set point with the IN1 calibration and its correction
+  // lock_in+pid_plus: PID A input in1 (lock_pidA_sw 9): set point nominal (default, decision of the user 2026-11-27);
+  // with the switch calib_pid_in_calib = true, the IN1 calibration and its correction
   const rpi = run(PL(GEN1, { lock_pidA_sw: 9 }), true);
   fields.lock_pidA_sp = '0 V';
   run(PL(GEN1, { lock_pidA_sw: 9 }), true);
   const sp0 = E('lock_pidA_sp').value;
   fields.lock_pidA_sp = 1000;
-  check('4.8c (plus) PID A input in1, Gen1 (correction +210): set point 1000 counts = 147.71 mV; "0 V" typed -> -210 counts',
-        !rpi.err && rpi.sp === '147.71 mV' && sp0 === '-210', rpi.sp + ' ' + sp0);
+  const rpi1 = run(PL(GEN1, { lock_pidA_sw: 9 }), true, true);
+  fields.lock_pidA_sp = '0 V';
+  run(PL(GEN1, { lock_pidA_sw: 9 }), true, true);
+  const sp1 = E('lock_pidA_sp').value;
+  fields.lock_pidA_sp = 1000;
+  check('4.8c (plus) PID A input in1, Gen1 (correction +210): set point 1000 counts = 122.07 mV nominal, "0 V" typed -> 0 counts; ' +
+        'switch calib_pid_in_calib = true: 147.71 mV, "0 V" -> -210 counts',
+        !rpi.err && rpi.sp === '122.07 mV' && sp0 === '0' && !rpi1.err && rpi1.sp === '147.71 mV' && sp1 === '-210',
+        rpi.sp + ' ' + sp0 + ' / ' + rpi1.sp + ' ' + sp1);
 }
 
 // ---- 4b. lock-in display and Y range ----------------------------------------------------------------------------

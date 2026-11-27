@@ -29,7 +29,7 @@ diagnosis of the Gen2 bug and the history of the rule), adapted to the signals o
 | in1, in2 | that input, its range × probe | its ADC correction |
 | in1-in2 (trigger 14, out_sw 3, PID input 8) | mean of IN1 / IN2 of the range in use (mixed ranges / probe: mean of LV) | 0 |
 | lock-in displays X, Y, R | input calibration of the *Lock-in input* (`lock_signal_sw` in1 / in2 / in1-in2; other sources nominal) | 0 |
-| pidA_in / pidB_in, PID set points (**plus**) | the PID input: in1 (9) / in2 (10) / in1-in2 (8) as above; any other input nominal | as the input |
+| pidA_in / pidB_in, PID set points (**plus**) | the PID input: in1 (9) / in2 (10) / in1-in2 (8) as above; any other input nominal (**3rd commit: all nominal, user decision**) | as the input (3rd commit: 0) |
 | ctrl_A, ctrl_B | DAC of the output they go to (not routed: the DAC of another signal of the chain, else OUT1 / OUT2) | −DAC offset when routed directly |
 | out1, out2 (scope 23 / 24, **plus**) | that DAC | −DAC offset |
 | everything else (error, Xo, Yo, signal_i, PLL error / locked, Ramp, PID out, aux, cos_ref, sin_ref, x_ref, y_ref, ext. ref (bin)) | nominal 1 V | 0 |
@@ -61,6 +61,23 @@ diagnosis of the Gen2 bug and the history of the rule), adapted to the signals o
   [Remote.md](doc/Remote.md) (the Python client still parses `calib -rv` with format-1 names, unchanged).
 - Board test pending (guide `reportes/lock-in_pid_plus/2026-11-26_v222_guia_prueba_calib.md` of the Apps folder).
 
+### 2.2.2, 3rd commit (2026-11-27) - PID inputs in1 / in2 / in1-in2 nominal (user decision)
+
+- CHANGED **PID inputs fed directly by in1 / in2 / in1-in2** (`lock_pidA_sw` / `lock_pidB_sw` 9 / 10 / 8): shown with
+  the **nominal** scale, 8192 counts = 1 V, offset 0, as every other PID input. **Decision of the user (2026-11-27), the
+  same in all the lock-in Apps.** The one-line switch of the 2nd commit is now **0 / `false`**: `RP_SIG_PID_IN_CALIB` 0
+  in `src/sig_scale.h` (controller: scope traces of pidA_in / pidB_in, Measure, `scale_ch1/2`) and
+  `calib_pid_in_calib = false` in `[CALIB DISPLAY]` of `index.html` (PID set point labels and voltages typed with units).
+  E.g. RP2 (Gen1, IN1 LV correction +210): PID input in1, set point 1000 counts → `122.07 mV` (it was `147.71 mV`), in2
+  `122.07 mV` (it was `119.63 mV`); `0 V` typed → 0 counts (it was −210). The other position (1 / `true`, the input
+  calibration of the first commit) is still tested against the C. The FPGA gets the same integers as before.
+- Other decisions of the user (2026-11-27), no change: the *PID set point* and *Ramp hig / low lim* fields stay as they
+  are (`<input type="number">`, no input with units; use *Amp. p-p* / *Offset* of the *freq* tab for the ramp in volts);
+  the units of the Measure table in Raw Mode stay `int` / `intpp`.
+- Tests: `calib_display_sim` 52/52 and `auto_set_c_sim` 72 OK (1.14c, 1.14e, 1.15b, 2.2, 2.3, 4.8c and 11.23 follow the switch; 11.23 checked in both positions,
+  page = C in both: 800 cases each); the other tests unchanged and passing, also on the `index.html` of the package.
+- `controllerhf.so` rebuilt; FPGA unchanged. Package `lock_in+pid_plus-2.2.2-22-devbuild`. Not tested on a board.
+
 ### 2.2.2, 2nd commit (2026-11-26) - bug 11: no exponential notation in the lock-in displays; switch of the PID inputs in1 / in2 / in1-in2
 
 - FIXED **bug 11** (found by testAgent in the board test of `lock_in+pid_harmonic` 2.3.33-75): with *Lock-in input*
@@ -75,7 +92,7 @@ diagnosis of the Gen2 bug and the history of the rule), adapted to the signals o
 - ADDED the **one-line switch of the PID inputs fed directly by in1 / in2 / in1-in2** (`lock_pidA_sw` / `lock_pidB_sw` 9 / 10 / 8), as
   `lock_in+pid_harmonic2` 2.4.16, `_hf` 2.3.23 and `_sq` 2.0.12: `RP_SIG_PID_IN_CALIB` in `src/sig_scale.h` (controller:
   scope traces, Measure, trigger) and `calib_pid_in_calib` in the `[CALIB DISPLAY]` block of `index.html` (labels of the
-  page), **default 1 / `true`** (the input calibration of IN1 / IN2 with its ADC offset, the mean for in1-in2, the rule of the first commit of 2.2.2: no change of behaviour; the other lock-in Apps use 0, nominal). Pending decision of the user, so that all
+  page), **default 1 / `true`** (the input calibration of IN1 / IN2 with its ADC offset, the mean for in1-in2, the rule of the first commit of 2.2.2: no change of behaviour; the other lock-in Apps use 0, nominal). Pending decision of the user then (decided on 2026-11-27: 0, nominal, 3rd commit), so that all
   the lock-in Apps match; change both lines together (`test/calib_display_sim.js` checks that they agree and tests
   both positions against the C).
 - Tests: `disp_labels_sim` 10/10 (new 11.1-11.3: the real `format_oom()` of the page, the case of the board, a sweep of 331 integers × 2 signs × 12 scales through the real `display_update()`; the page before this fix fails 3 of them), `calib_display_sim` 52/52 (new 1.14e, 2.2, 2.3: the other position of the switch, page = C in both), the other tests unchanged and passing.
