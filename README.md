@@ -2,7 +2,7 @@
 
 Lock-in + PID App for the Red Pitaya STEMlab 125-14 (Ecosystem 2.0, FPGA built with Vivado 2020.1), derived from
 [`lock_in+pid_harmonic`](https://github.com/marceluda/rp_lock-in_pid_h) v2.3.30 (local copy, its history is kept in
-this repository). Current version: **2.2.2** (package `archive/lock_in+pid_plus-2.2.2-20-devbuild`; 2.2.2 reads the calibration of every board, Gen2 included, and uses it in the display; 2.2.1 fixes the Force X of a retried POST; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
+this repository). Current version: **2.2.3** (package `archive/lock_in+pid_plus-2.2.3-23-devbuild`; 2.2.3: **the POSTs no longer leave connections open in the nginx of the board** (each `POST /data` of the Ecosystem left one until nginx was restarted; after ~1000 the web server stopped answering). The page and `control_finn.py` post to the App's own endpoint `/lock_in+pid_plus/data` (Lua, same JSON), and fall back to `/data` only if it is not there (port of `lock_in+pid_harmonic` 2.3.34). **Restart nginx after installing it.** 2.2.2 reads the calibration of every board, Gen2 included, and uses it in the display; 2.2.1 fixes the Force X of a retried POST; 2.0.0 was the first release, for Ecosystem 2.0; the 0.9.x versions were its development builds).
 
 What changes with respect to `lock_in+pid_harmonic`:
 

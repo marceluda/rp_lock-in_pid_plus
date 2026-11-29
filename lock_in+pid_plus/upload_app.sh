@@ -117,7 +117,7 @@ echo "$APP"
 
 # Files copied to the board: the whole App, or only the web interface (-w).
 # Defined here, after the cd, so that fpga.* expands to the App files.
-APP_FILES=(controllerhf.so css js c nginx.conf fpga.* index.html info py red_pitaya.bit)
+APP_FILES=(controllerhf.so css js c lua nginx.conf fpga.* index.html info py red_pitaya.bit)
 WEB_FILES=(index.html css js)
 
 # SSH key on the Red Pitaya

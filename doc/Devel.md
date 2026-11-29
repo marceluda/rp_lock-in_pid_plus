@@ -43,7 +43,8 @@ rp_lock-in_pid_plus/
     ├── index.html           # web interface (HTML + JS in one file)
     ├── css/  js/            # styles, jquery.mousewheel, js.cookie
     ├── info/info.json       # name and version shown by the Ecosystem; icon.png
-    ├── nginx.conf           # extra HTTP endpoints (Lua): /lock, /osc, /streaming, ...
+    ├── nginx.conf           # extra HTTP endpoints (Lua): /lock, /osc, /streaming, ..., /data (v2.2.3)
+    ├── lua/data.lua         # v2.2.3: POST /lock_in+pid_plus/data (common to the lock-in Apps)
     ├── fpga.sh              # Ecosystem 2.0: loads fpga.bit.bin with fpgautil when the App starts
     ├── fpga.conf            # path of the .bit (Ecosystem 0.9x)
     ├── fpga.bit.bin, red_pitaya.bit, fpga.bit   # FPGA images (built)
@@ -54,6 +55,7 @@ rp_lock-in_pid_plus/
     │   ├── fpga.c / fpga.h  # scope registers (0x40100000)
     │   ├── lock.c / .h, fpga_lock.c / .h   # lock registers (0x40600000)
     │   ├── calib.c, generate.c, fpga_awg.c, pid.c, fpga_pid.c   # from the original scope App
+    │   ├── lua_data.c, lua_json.c / .h   # v2.2.3: rp_lua_data() of lua/data.lua (common to the lock-in Apps: canonical copy in rp_lock-in_pid_h, its resources/sync_transport.sh)
     │   └── Makefile
     ├── c/                   # tools run on the board: lock, osc, streaming, stream_tcp_osc_cmd
     │   ├── *.c, Makefile, lock.txt, osc.txt, load_bit.sh, stream_start.sh
@@ -157,7 +159,7 @@ Root `Makefile`:
 | `c_tools` | `make -C c all` (cross compiled `lock`, `osc`, `streaming`, `stream_tcp_osc_cmd`) |
 | `fpga` | `red_pitaya.bit` (from `fpga/`), `fpga.bit` (copy) and `fpga.bit.bin` (bootgen) |
 | `target/lock_in+pid_plus` | staging of the installable folder (also copies `upload_app.sh`, `resources/`, README, CHANGELOG; sets the version in `info.json` and `index.html`; removes `__pycache__`/`*.pyc`) |
-| `zip`, `tar` | packages in `../archive/` |
+| `zip`, `tar` | packages in `../archive/` (only the App entries of `target/`; `pkg_check` stops on anything else; `tar` also writes `<package>.md5`, the md5 of every file in it) |
 | `clean`, `clean_app`, `clean_fpga`, `clean_target` | clean all / C (`src`, `c`, `*.so`, target) / FPGA / target |
 | `upload`, `upload_bit`, `upload_html`, `upload_py` | copy to the board by SSH (needs `RPIP`, on the command line or in `../_settings.env`, see below; `check_rpip` stops if it is empty). Since v2.3.15 they depend only on `target/` (`upload_html` sends the `index.html` of `target/`, with the version), make the file system writable with the `rw` script of the OS (`/opt/redpitaya/sbin/rw` with `PATH_REDPITAYA` exported on 2.0, `/boot/sbin/rw` on 0.9x), `upload` keeps `fpga.sh` at 755 and `upload_bit` also sends `fpga.bit.bin`. Never run by the build |
 
@@ -344,6 +346,8 @@ the previous version (it must fail). `lock_ctrl_tb.v` covers 32-bit time trigger
 14-15). Results of v2.3.17 (`devAgent.md`, `build_logs/rp_lock-in_pid_h_20261009_2124_v2317c_sim.txt`):
 `lock_ctrl_sim` 35/35, `lock_bus_read_sim` PASS (0 unstable reads of 4000), `lock_ctrl_ui_sim` 28/28,
 `lock_capture_ui_sim` 63/63, `trig_input_units_sim` 38/38, `trig_from_graph_sim` 0 failures,
+| `lua_data_test.py` | `python3 -I test/lua_data_test.py` (needs `gcc`, `requests`, `numpy`) | v2.2.3, POST `<App>/data`: host build of `src/lua_data.c` + `lua_json.c` + `test/lua_api_mock.c` reached with ctypes as `lua/data.lua` does (no LuaJIT on the PC): `dlopen(RTLD_NOLOAD)` (NULL before / after the load, same instance through a symlink), answers of `rp_lua_data()` (probe, cJSON numbers, strings, broken bodies, a 6 kB Config load in one body, more than `PARAMS_NUM` params), `control_finn.py` against a local server (100 calls, 0 `POST /data`; 404 / 405 → `/data`; the `control_finn.py` of 2.2.2 (commit `d59222b`) → `/data`; App not loaded / another App), static checks of `data.lua` / `nginx.conf` / Makefiles, App id from the URI, the same sources built for another App, only `rp_lua_data` exported, frozen FFI contract equal to 3.0.0; the App loaded / unloaded by `test/rp_module_mock.c` (`rp_module_ctx` with the layouts of 2.00-35 and 2025.2), section G: running App only (a mapped, not running copy is never called; `app.id` `main_menu` with a resident foreign `.so`; another instance refused; failed start; no `rp_module_ctx` → 404; header layout vs `study_refs` and the `.dynsym` of the board nginx) (47 checks) |
+| `lua_data_page_sim.js` | `node test/lua_data_page_sim.js [index.html] [--old]` | v2.2.3: the real `[LUA DATA]` block, `probeApp()` and `postParamsChunks()` against an nginx model: everything through `<App>/data` (100 sends, 0 `POST /data`), 404 / 405 → `/data` and kept until the next `probeApp()`, retry of a timed-out chunk on `<App>/data` without `xmin` / `xmax`, 500 = failure, probe answers (another App, none, none in time, first Lua request of 3.5 s), static checks (only POSTs of the page). 26 checks; the page of 2.2.2 (`--old`) fails 22 |
 `config_load_window_sim` 21/21; `auto_set_c_sim` 14/14 (v2.3.15). Counts reported in the CHANGELOG for later
 versions: `lock_ctrl_sim` 45/45, `auto_set_c_sim` 44/44, `lock_capture_ui_sim` 79/79, `reset_zoom_sim` 29/29 (v2.3.23);
 `plot_wheel_sim` 59 checks (v2.3.22); `ramp_mod_period_sim` 10 checks (v2.3.21); `minor_ui_sim` 7 checks (v2.3.18);
@@ -378,13 +382,19 @@ with `dummy_simulator` on a second board; reports in `reportes/lock-in_pid_h_loc
 From a package (`archive/*.tar.gz` or `.zip`), extracted **on the PC**:
 
 ```bash
-tar -xzf lock_in+pid_plus-2.2.1-<build>-devbuild.tar.gz
+tar -xzf lock_in+pid_plus-2.2.3-<build>-devbuild.tar.gz
 cd <extracted folder>                    # it has upload_app.sh and the folder lock_in+pid_plus/
 ./upload_app.sh [-w] [-p port_number] rp-XXXXXX.local
 #   -w              upload only the web interface (index.html, css, js)
 #   -p port_number  SSH port (default 22)
 #   -h              help
+ssh root@rp-XXXXXX.local systemctl restart redpitaya_nginx   # 2.2.3: nginx reads the new location <App>/data
 ```
+
+**2.2.3: restart nginx after installing** (or after changing `nginx.conf` / `lua/data.lua`): nginx reads the
+`nginx.conf` of the Apps only when it starts. Until then `/lock_in+pid_plus/data` answers 404 and the page and
+`control_finn.py` use `POST /data` (they work, but every POST leaves a connection open, as before). The console of the
+page says so (`appDataPost: ... answered 404 ...`). Restarting nginx unloads the App: open the page again.
 
 `upload_app.sh` (restructured in 2.0.2, same behavior; it can be run from any directory): creates an SSH key if there
 is none and copies it to the board (`ssh-copy-id`, asks the root password once), makes the file system writable
